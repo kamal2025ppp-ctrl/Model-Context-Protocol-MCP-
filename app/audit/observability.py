@@ -6,7 +6,9 @@ from datetime import UTC, datetime
 
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
+from app.database.seed import DEFAULT_SETTINGS
 from app.discovery.definitions import canonical_json
+from app.maintenance.vault import NAME as BACKUP_NAME
 
 # Only fixed operational codes and non-secret IDs/counts are exported.
 REASONS = set(
@@ -38,7 +40,7 @@ NOT_RECEIVED RELEASED BLOCKED ERROR OPEN ACKNOWLEDGED CLOSED INVALIDATED
 CONFIRMED FALSE_POSITIVE MITIGATED OTHER
 """.split()
 )
-COUNTS = {"new", "changed", "unchanged", "missing", "revoked", "server_id", "tool_id"}
+COUNTS = {"new", "changed", "unchanged", "missing", "revoked", "server_id", "tool_id", "removed", "calls", "events", "sessions", "audit", "expired_approvals"}
 INDICATORS = {
     "INSTRUCTION_OVERRIDE",
     "INVISIBLE_FORMAT_CHARACTER",
@@ -68,6 +70,10 @@ def safe_details(raw):
             if isinstance(item, str) and item in ENUM_VALUES:
                 output[key] = item
         elif key == "approval_id" and isinstance(item, str) and UUID.fullmatch(item):
+            output[key] = item
+        elif key == "settings" and isinstance(item, list):
+            output[key] = sorted({x for x in item if isinstance(x, str) and x in DEFAULT_SETTINGS})
+        elif key == "backup_id" and isinstance(item, str) and BACKUP_NAME.fullmatch(item):
             output[key] = item
         elif key == "codes" and isinstance(item, list):
             output[key] = sorted({x for x in item if isinstance(x, str) and x in INDICATORS})

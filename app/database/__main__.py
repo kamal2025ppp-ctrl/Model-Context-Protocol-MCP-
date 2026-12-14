@@ -8,6 +8,7 @@ from app.database.backup import backup, restore_to_new_database
 from app.database.connection import connect
 from app.database.initializer import initialize
 from app.database.integrity import check_integrity
+from app.maintenance.restore import restore_safe
 
 
 def main() -> None:
@@ -16,7 +17,7 @@ def main() -> None:
     for name in ("init", "check"):
         command = sub.add_parser(name)
         command.add_argument("database", type=Path)
-    for name in ("backup", "restore"):
+    for name in ("backup", "restore", "restore-safe"):
         command = sub.add_parser(name)
         command.add_argument("source", type=Path)
         command.add_argument("destination", type=Path)
@@ -30,6 +31,8 @@ def main() -> None:
         print("Integrity checks passed")
     elif args.command == "backup":
         print(backup(args.source, args.destination))
+    elif args.command == "restore-safe":
+        print(restore_safe(args.source, args.destination))
     else:
         print(restore_to_new_database(args.source, args.destination))
 

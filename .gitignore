@@ -42,3 +42,6 @@ Thumbs.db
 
 # Local operator-only MCP profiles
 configs/server_profiles.local.json
+
+# Generated local snapshots (may contain sensitive data)
+*.backups/

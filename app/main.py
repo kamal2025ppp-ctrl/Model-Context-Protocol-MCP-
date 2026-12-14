@@ -16,6 +16,7 @@ from app.api.v1.analytics import router as analytics_router
 from app.api.v1.approvals import router as approvals_router
 from app.api.v1.auth import router
 from app.api.v1.discovery import router as discovery_router
+from app.api.v1.maintenance import router as maintenance_router
 from app.api.v1.observability import router as observability_router
 from app.api.v1.policies import router as policies_router
 from app.api.v1.roles import router as roles_router
@@ -30,6 +31,7 @@ from app.database.manager import Database
 from app.gateway.execution import recover_interrupted
 from app.gateway.sessions import SessionRegistry
 from app.gateway.transport import router as mcp_router
+from app.maintenance.vault import BackupVault
 from app.mcp_adapter.stdio_pool import StdioPool
 from app.middleware.body_limit import BodyLimitMiddleware
 from app.policy_engine.opa import OpaEngine
@@ -68,6 +70,7 @@ def create_app(
 
     app = FastAPI(title="MCP Sentinel", version="0.1.0", lifespan=lifespan)
     app.state.auth = AuthService(database)
+    app.state.backup_vault = BackupVault(database.path)
     app.state.stdio_pool = pool
     app.state.mcp_sessions = SessionRegistry()
     app.state.opa = OpaEngine()
@@ -97,7 +100,7 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "analytics_reports"}
+        return {"status": "online", "milestone": "system_maintenance"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
@@ -109,6 +112,7 @@ def create_app(
     app.include_router(approvals_router, prefix="/api/v1")
     app.include_router(observability_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")
+    app.include_router(maintenance_router, prefix="/api/v1")
     app.include_router(mcp_router)
     return app
 
