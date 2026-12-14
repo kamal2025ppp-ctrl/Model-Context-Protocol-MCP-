@@ -48,11 +48,12 @@ def snapshot(db):
             if editable
             else type(stored) is int and stored == default
         )
+        effective = stored if editable and valid else default if not editable else None
         items.append(
             {
                 "key": key,
                 "value": stored if type(stored) is int else None,
-                "effective_value": stored if editable and valid else default if not editable else None,
+                "effective_value": effective,
                 "default": default,
                 "editable": editable,
                 "minimum": RANGES[key][0] if editable else default,

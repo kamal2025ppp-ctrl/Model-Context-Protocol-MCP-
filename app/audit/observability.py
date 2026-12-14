@@ -40,7 +40,21 @@ NOT_RECEIVED RELEASED BLOCKED ERROR OPEN ACKNOWLEDGED CLOSED INVALIDATED
 CONFIRMED FALSE_POSITIVE MITIGATED OTHER
 """.split()
 )
-COUNTS = {"new", "changed", "unchanged", "missing", "revoked", "server_id", "tool_id", "removed", "calls", "events", "sessions", "audit", "expired_approvals"}
+COUNTS = {
+    "new",
+    "changed",
+    "unchanged",
+    "missing",
+    "revoked",
+    "server_id",
+    "tool_id",
+    "removed",
+    "calls",
+    "events",
+    "sessions",
+    "audit",
+    "expired_approvals",
+}
 INDICATORS = {
     "INSTRUCTION_OVERRIDE",
     "INVISIBLE_FORMAT_CHARACTER",

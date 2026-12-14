@@ -28,8 +28,10 @@ def candidates(db):
                 AND (a.status IN ('PENDING','APPROVED') OR a.created_at>=?
                 OR a.expires_at>=? OR a.reviewed_at>=? OR a.consumed_at>=?))
             AND NOT EXISTS (SELECT 1 FROM security_events e WHERE e.call_id=c.id
-                AND (e.review_status<>'CLOSED' OR e.created_at>=? OR e.reviewed_at>=?))
-            AND NOT EXISTS (SELECT 1 FROM audit_logs l WHERE l.call_id=c.id AND l.created_at>=?)
+                AND (e.review_status<>'CLOSED' OR e.created_at>=? OR e.reviewed_at>=?
+                OR e.id=(SELECT max(id) FROM security_events)))
+            AND NOT EXISTS (SELECT 1 FROM audit_logs l WHERE l.call_id=c.id
+                AND (l.created_at>=? OR l.id=(SELECT max(id) FROM audit_logs)))
             ORDER BY c.created_at,c.id LIMIT ?""",
             (cutoff,) * 9 + (BATCH,),
         )

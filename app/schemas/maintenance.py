@@ -1,8 +1,6 @@
 """Maintenance request contracts."""
 
-from typing import Literal
-
-from pydantic import Field, StrictInt
+from pydantic import Field, StrictBool, StrictInt, field_validator
 
 from app.schemas.registry import StrictModel
 
@@ -13,4 +11,11 @@ class SettingsUpdate(StrictModel):
 
 
 class ConfirmMaintenance(StrictModel):
-    confirm: Literal[True]
+    confirm: StrictBool
+
+    @field_validator("confirm")
+    @classmethod
+    def confirmed(cls, value):
+        if not value:
+            raise ValueError("Explicit confirmation required")
+        return value
