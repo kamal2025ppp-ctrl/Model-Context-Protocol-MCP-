@@ -115,7 +115,11 @@ async def post(request: Request):
                 except ValueError as error:
                     raise RpcError(-32602, "Invalid approval ID", request_id) from error
             decision = await admit(
-                request, request_id, name, arguments, request.headers.get("mcp-session-id"),
+                request,
+                request_id,
+                name,
+                arguments,
+                request.headers.get("mcp-session-id"),
                 approval_id,
             )
             return JSONResponse(
@@ -136,7 +140,8 @@ async def post(request: Request):
                             "sentinelDecision": decision["decision"],
                             **(
                                 {"sentinelApprovalId": decision["approval_id"]}
-                                if decision["approval_id"] else {}
+                                if decision["approval_id"]
+                                else {}
                             ),
                         },
                     },

@@ -138,7 +138,7 @@ def create(db, call_id, agent_id):
 
 def _current(db, item):
     # A reviewed approval cannot revive a disabled identity, retired policy or tool.
-    return db.execute(
+    row = db.execute(
         """SELECT 1 FROM agents a JOIN users u ON u.id=a.owner_id
         JOIN tool_definitions d ON d.id=?
         JOIN tools t ON t.id=d.tool_id JOIN mcp_servers s ON s.id=t.server_id
@@ -153,10 +153,13 @@ def _current(db, item):
             timestamp(),
             item["tool_name"],
         ),
-    ).fetchone() is not None
+    ).fetchone()
+    return row is not None
 
 
 def review(db, actor, approval_id, note, target):
+    if target not in ("APPROVED", "REJECTED", "INVALIDATED"):
+        raise AuthError(422, "APPROVAL_STATUS_INVALID")
     item = detail(db, approval_id)
     note = note.strip()
     if not note:
@@ -189,8 +192,18 @@ def consume(db, approval_id, context):
         raise AuthError(403, "APPROVAL_INVALID") from error
     if item["status"] != "APPROVED":
         raise AuthError(403, "APPROVAL_" + item["status"])
+    required = {
+        "agent_id",
+        "tool_name",
+        "definition_id",
+        "policy_id",
+        "arguments_hash",
+        "resource_key",
+        "action",
+    }
     if (
-        item["decision"] != "REQUIRE_APPROVAL"
+        set(context) != required
+        or item["decision"] != "REQUIRE_APPROVAL"
         or item["execution_status"] != "NOT_SENT"
         or not _current(db, item)
         or any(item[key] != value for key, value in context.items())

@@ -90,7 +90,12 @@ def _record(
         VALUES (?,?,'TOOL_CALL',?,?,?,?)""",
         (agent_id, call_id, f"call:{call_id}", decision, canonical_json({"reason": reason}), now),
     )
-    return {"call_id": call_id, "reason": reason, "decision": decision, "approval_id": approval_id}
+    return {
+        "call_id": call_id,
+        "reason": reason,
+        "decision": decision,
+        "approval_id": approval_id,
+    }
 
 
 async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
@@ -223,7 +228,8 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                     result["approval_id"] = item["id"]
                 except AuthError as error:
                     db.execute(
-                        "UPDATE tool_calls SET decision='DENY',reason_code=? WHERE id=?",
+                        "UPDATE tool_calls SET decision='DENY',reason_code=?, "
+                        "arguments_safe_json=NULL WHERE id=?",
                         (error.code, result["call_id"]),
                     )
                     db.execute(
