@@ -8,6 +8,7 @@ from app.authentication.errors import AuthError
 from app.discovery.definitions import NAME
 from app.gateway.messages import MAX_BYTES, RpcError, decode, error_response, result
 from app.gateway.preflight import admit
+from app.gateway.visibility import visible_tools
 from app.mcp_adapter.stdio_pool import PROTOCOL
 from app.services.agents import require_agent
 
@@ -90,8 +91,7 @@ async def post(request: Request):
         if method == "tools/list":
             if params.get("cursor") is not None:
                 raise RpcError(-32602, "Invalid cursor", request_id)
-            # No policy means no tool is visible, even if its definition is approved.
-            return JSONResponse(result(request_id, {"tools": []}))
+            return JSONResponse(result(request_id, {"tools": await visible_tools(request)}))
         if method == "tools/call":
             name = params.get("name")
             arguments = params.get("arguments", {})
@@ -110,8 +110,18 @@ async def post(request: Request):
                     request_id,
                     {
                         "isError": True,
-                        "content": [{"type": "text", "text": decision["reason"]}],
-                        "_meta": {"sentinelCallId": decision["call_id"]},
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": "EXECUTION_NOT_IMPLEMENTED"
+                                if decision["decision"] == "ALLOW"
+                                else decision["reason"],
+                            }
+                        ],
+                        "_meta": {
+                            "sentinelCallId": decision["call_id"],
+                            "sentinelDecision": decision["decision"],
+                        },
                     },
                 )
             )

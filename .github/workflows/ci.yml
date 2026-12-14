@@ -35,7 +35,13 @@ jobs:
         run: python -m ruff format --check app tests
       - name: Compile
         run: python -m compileall -q app tests
+      - uses: open-policy-agent/setup-opa@v2
+        if: runner.os == 'Linux'
+        with:
+          version: '1.23.0'
       - name: Run tests
+        env:
+          MCP_SENTINEL_REQUIRE_OPA: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: python -m pytest -q
   opa:
     name: OPA CLI smoke check
@@ -48,3 +54,4 @@ jobs:
           version: '1.23.0'
       - run: opa version
       - run: opa eval --fail --format=raw '1 + 1 == 2'
+      - run: opa test policies -v

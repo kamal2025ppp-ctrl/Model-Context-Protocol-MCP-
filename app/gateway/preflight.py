@@ -10,6 +10,7 @@ from app.authentication.tokens import timestamp
 from app.discovery import store
 from app.discovery.catalog import read_catalog
 from app.discovery.definitions import canonical_json, fingerprint, inspect_definition
+from app.policy_engine.store import active_policy
 from app.services.agents import require_agent
 from app.validators.arguments import validate_arguments
 
@@ -40,24 +41,28 @@ def _check(row, arguments):
     return validate_arguments(document, row["resource_binding_json"], arguments)
 
 
-def _record(db, agent_id, rpc_id, name, arguments, row, action, resource, reason, started):
+def _record(
+    db, agent_id, rpc_id, name, arguments, row, action, resource, reason, started, decision, policy_id
+):
     call_id = str(uuid4())
     definition_id = row["definition_id"] if row is not None else None
     now = timestamp()
     db.execute(
         """INSERT INTO tool_calls
-        (id,agent_id,rpc_id,tool_name,definition_id,arguments_hash,resource_key,action,
+        (id,agent_id,rpc_id,tool_name,definition_id,policy_id,arguments_hash,resource_key,action,
         decision,reason_code,execution_status,response_status,created_at,finished_at,processing_ms)
-        VALUES (?,?,?,?,?,?,?,?,'DENY',?,'NOT_SENT','ERROR',?,?,?)""",
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,'NOT_SENT','ERROR',?,?,?)""",
         (
             call_id,
             agent_id,
             canonical_json(rpc_id),
             name,
             definition_id,
+            policy_id,
             fingerprint(arguments),
             fingerprint(resource) if resource is not None else None,
             action,
+            decision,
             reason,
             now,
             now,
@@ -67,14 +72,14 @@ def _record(db, agent_id, rpc_id, name, arguments, row, action, resource, reason
     db.execute(
         """INSERT INTO audit_logs
         (agent_id,call_id,event_code,object_ref,outcome,details_json,created_at)
-        VALUES (?,?,'TOOL_CALL',?,'DENY',?,?)""",
-        (agent_id, call_id, f"call:{call_id}", canonical_json({"reason": reason}), now),
+        VALUES (?,?,'TOOL_CALL',?,?,?,?)""",
+        (agent_id, call_id, f"call:{call_id}", decision, canonical_json({"reason": reason}), now),
     )
-    return {"call_id": call_id, "reason": reason}
+    return {"call_id": call_id, "reason": reason, "decision": decision}
 
 
 async def admit(request, rpc_id, name, arguments, session_id):
-    """Inspect live metadata, then recheck identity and state before recording denial."""
+    """Evaluate policy only after preflight; record decision without dispatching."""
     database = request.app.state.auth.database
     pool = request.app.state.stdio_pool
     authorization = request.headers.get("authorization")
@@ -113,6 +118,31 @@ async def admit(request, rpc_id, name, arguments, session_id):
                             store.fail_discovery(db, None, server_id, reason)
                     finally:
                         await pool.disconnect(server_id)
+        policy = None
+        decision = "DENY"
+        if reason == "POLICY_UNAVAILABLE":
+            with database.session() as db:
+                policy = active_policy(db)
+            if policy is not None:
+                target = {
+                    "agent_id": agent["id"],
+                    "tool_name": name,
+                    "definition_hash": row["definition_hash"],
+                    "action": action,
+                    "resource": resource,
+                    "rules": policy["rules"],
+                }
+                try:
+                    decision = await asyncio.to_thread(
+                        request.app.state.opa.evaluate, policy["rego_source"], target, "decision"
+                    )
+                    reason = {
+                        "ALLOW": "POLICY_ALLOW",
+                        "DENY": "POLICY_DENY",
+                        "REQUIRE_APPROVAL": "APPROVAL_REQUIRED",
+                    }[decision]
+                except (AuthError, KeyError):
+                    decision, reason = "DENY", "POLICY_UNAVAILABLE"
         with database.session(write=True) as db:
             agent = require_agent(db, authorization)
             request.app.state.mcp_sessions.require(
@@ -121,13 +151,23 @@ async def admit(request, rpc_id, name, arguments, session_id):
             current = _candidate(db, name)
             if stored_mismatch:
                 store.fail_discovery(db, None, row["server_id"], reason)
-            if reason == "POLICY_UNAVAILABLE":
+            if policy is not None:
                 try:
-                    _check(current, arguments)
-                    if current["definition_id"] != row["definition_id"]:
-                        reason = "DEFINITION_CHANGED"
+                    current_action, current_resource = _check(current, arguments)
+                    if (
+                        current["definition_id"] != row["definition_id"]
+                        or current_action != action
+                        or current_resource != resource
+                    ):
+                        raise AuthError(403, "DEFINITION_CHANGED")
+                    latest = active_policy(db)
+                    if latest is None or (latest["id"], latest["policy_hash"]) != (
+                        policy["id"], policy["policy_hash"]
+                    ):
+                        raise AuthError(403, "POLICY_CHANGED")
                 except AuthError as error:
-                    reason = error.code
+                    decision, reason = "DENY", error.code
             return _record(
-                db, agent["id"], rpc_id, name, arguments, row, action, resource, reason, started
+                db, agent["id"], rpc_id, name, arguments, row, action, resource, reason,
+                started, decision, policy["id"] if policy else None,
             )

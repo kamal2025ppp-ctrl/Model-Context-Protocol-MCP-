@@ -1,3 +1,3 @@
 # OPA / Rego
 
-This directory is reserved for the real access policies and tests. There is no active gateway policy yet. The CI workflow only evaluates a standalone Rego expression to verify the executable; it is not a production or demonstration authorization policy. In later milestones use deny-by-default and restrict access to the OPA API.
+access.rego is the fixed reviewed Rego v1 program. Policy administrators manage typed rule data, not executable source. OPA CLI evaluates the exact program and snapshot using stdin. No network-facing OPA server is required for this prototype. Default DENY; matching DENY overrides REQUIRE_APPROVAL, which overrides ALLOW. No wildcards. See docs/policies.md.

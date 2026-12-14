@@ -14,6 +14,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app.api.v1.agents import router as agents_router
 from app.api.v1.auth import router
 from app.api.v1.discovery import router as discovery_router
+from app.api.v1.policies import router as policies_router
 from app.api.v1.roles import router as roles_router
 from app.api.v1.servers import router as servers_router
 from app.api.v1.users import router as users_router
@@ -27,6 +28,7 @@ from app.gateway.sessions import SessionRegistry
 from app.gateway.transport import router as mcp_router
 from app.mcp_adapter.stdio_pool import StdioPool
 from app.middleware.body_limit import BodyLimitMiddleware
+from app.policy_engine.opa import OpaEngine
 
 
 def create_app(
@@ -63,6 +65,7 @@ def create_app(
     app.state.auth = AuthService(database)
     app.state.stdio_pool = pool
     app.state.mcp_sessions = SessionRegistry()
+    app.state.opa = OpaEngine()
     app.state.origin = origin
     app.state.secure_cookies = parsed.scheme == "https"
     app.state.login_limiter = LoginLimiter()
@@ -89,7 +92,7 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "gateway_preflight"}
+        return {"status": "online", "milestone": "policy_engine"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
@@ -97,6 +100,7 @@ def create_app(
     app.include_router(agents_router, prefix="/api/v1")
     app.include_router(servers_router, prefix="/api/v1")
     app.include_router(discovery_router, prefix="/api/v1")
+    app.include_router(policies_router, prefix="/api/v1")
     app.include_router(mcp_router)
     return app
 

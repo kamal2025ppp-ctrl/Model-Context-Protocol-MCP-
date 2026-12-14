@@ -1,0 +1,318 @@
+"""Policy lifecycle, denial precedence, and fail-closed gateway tests."""
+
+import json
+import os
+import sys
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+
+from app.authentication.errors import AuthError
+from app.discovery import store as discovery
+from app.discovery.definitions import inspect_definition
+from app.main import create_app
+from app.policy_engine.opa import OpaEngine, trusted_source
+from app.schemas.discovery import Approve
+from app.services import agents
+
+ORIGIN = "http://127.0.0.1:8000"
+PASSWORD = "local-test-password-123"
+PREFIX = "/api/v1"
+
+
+class TestEngine:
+    """Deterministic test double for Windows; Linux CI requires the actual OPA executable."""
+
+    __test__ = False
+
+    def evaluate(self, source, payload, query):
+        assert source == trusted_source()
+        if query == "decision":
+            effects = {
+                rule["effect"]
+                for rule in payload["rules"]
+                if all(payload[key] == value for key, value in rule.items() if key != "effect")
+            }
+            return next(
+                (effect for effect in ("DENY", "REQUIRE_APPROVAL", "ALLOW") if effect in effects),
+                "DENY",
+            )
+        visible = set()
+        for rule in payload["rules"]:
+            if rule["agent_id"] != payload["agent_id"]:
+                continue
+            target = {key: value for key, value in rule.items() if key != "effect"}
+            if not any(
+                all(rule[key] == value for key, value in item.items())
+                for item in payload["candidates"]
+            ):
+                continue
+            if self.evaluate(source, {**target, "rules": payload["rules"]}, "decision") != "DENY":
+                visible.add(rule["tool_name"])
+        return sorted(visible)
+
+
+class UnavailableEngine:
+    def evaluate(self, source, payload, query):
+        raise AuthError(503, "POLICY_UNAVAILABLE")
+
+
+@pytest.fixture
+def engine():
+    if os.environ.get("MCP_SENTINEL_REQUIRE_OPA") == "1":
+        real = OpaEngine()
+        assert real.executable is not None, "OPA is required for this CI job"
+        return real
+    return TestEngine()
+
+
+def login(client, username="admin"):
+    response = client.post(
+        PREFIX + "/auth/login",
+        headers={"Origin": ORIGIN},
+        json={"username": username, "password": PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    return {"Origin": ORIGIN, "X-CSRF-Token": client.cookies["sentinel_csrf"]}
+
+
+def add_security(client, headers):
+    response = client.post(
+        PREFIX + "/users",
+        headers=headers,
+        json={
+            "username": "security",
+            "display_name": "Security",
+            "password": PASSWORD,
+            "role": "SECURITY_ADMIN",
+        },
+    )
+    assert response.status_code == 201
+
+
+def revision(item):
+    return {"expected_hash": item["policy_hash"]}
+
+
+def policy(client, headers, rules):
+    response = client.post(PREFIX + "/policies", headers=headers, json={"rules": rules})
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def operation(client, headers, item, action):
+    return client.post(
+        f"{PREFIX}/policies/{item['id']}/{action}", headers=headers, json=revision(item)
+    )
+
+
+@pytest.fixture
+def target(auth_db):
+    owner = auth_db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
+    agent = agents.create_agent(auth_db, owner, "Policy agent", owner)
+    token = agents.issue(auth_db, owner, agent["id"])["credential"]
+    server = auth_db.execute(
+        """INSERT INTO mcp_servers (name,profile_key,protocol_version,is_enabled)
+        VALUES ('Test','fixture','2025-11-25',1)"""
+    ).lastrowid
+    item = inspect_definition(
+        {
+            "name": "read_record",
+            "inputSchema": {
+                "type": "object",
+                "properties": {"record_id": {"type": "integer"}},
+                "required": ["record_id"],
+            },
+        }
+    )
+    discovery.synchronize(auth_db, owner, server, [item])
+    tool = discovery.list_tools(auth_db, 0, 1)["items"][0]
+    version = discovery.definitions(auth_db, tool["id"], 0, 1)["items"][0]
+    discovery.review(
+        auth_db,
+        owner,
+        version["id"],
+        Approve(
+            expected_hash=version["definition_hash"],
+            note="Synthetic review",
+            binding={"action": "read", "resource_argument": "record_id"},
+        ),
+        True,
+    )
+    return {
+        "agent_id": agent["id"],
+        "tool_name": tool["public_name"],
+        "definition_hash": item.digest,
+        "action": "read",
+        "resource": "1",
+    }, token
+
+
+def test_lifecycle_precedence_and_permissions(client, engine, target):
+    client.app.state.opa = engine
+    admin_headers = login(client)
+    assert client.get(PREFIX + "/policies").status_code == 403
+    response = client.post(PREFIX + "/policies", headers=admin_headers, json={"rules": []})
+    assert response.status_code == 403
+    add_security(client, admin_headers)
+    h = login(client, "security")
+    match, _ = target
+    rules = [{**match, "effect": effect} for effect in ("ALLOW", "REQUIRE_APPROVAL", "DENY")]
+    first = policy(client, h, rules)
+    assert first["status"] == "DRAFT"
+    assert operation(client, h, first, "validate").status_code == 200
+    test_url = f"{PREFIX}/policies/{first['id']}/test"
+    response = client.post(
+        test_url, headers=h, json={**revision(first), "target": match, "expected": "DENY"}
+    )
+    assert response.json()["passed"]
+    assert operation(client, h, first, "activate").status_code == 200
+    response = client.patch(
+        f"{PREFIX}/policies/{first['id']}",
+        headers=h,
+        json={**revision(first), "rules": []},
+    )
+    assert response.status_code == 409
+    second = policy(client, h, [{**match, "effect": "ALLOW"}])
+    assert operation(client, h, second, "activate").status_code == 200
+    assert client.get(f"{PREFIX}/policies/{first['id']}").json()["status"] == "RETIRED"
+    assert operation(client, h, first, "rollback").status_code == 200
+    assert client.get(f"{PREFIX}/policies/{second['id']}").json()["status"] == "RETIRED"
+    assert operation(client, h, first, "deactivate").status_code == 200
+    assert client.get(PREFIX + "/policies/versions").json()["total"] == 2
+
+
+def test_draft_stale_hash_bad_target_and_engine_failure(client, engine, target):
+    client.app.state.opa = engine
+    add_security(client, login(client))
+    h = login(client, "security")
+    match, _ = target
+    first = policy(client, h, [{**match, "effect": "ALLOW"}])
+    response = client.patch(
+        f"{PREFIX}/policies/{first['id']}",
+        headers=h,
+        json={**revision(first), "rules": [{**match, "effect": "DENY"}]},
+    )
+    assert response.status_code == 200
+    changed = response.json()
+    assert first["policy_hash"] != changed["policy_hash"]
+    assert operation(client, h, first, "activate").status_code == 409
+    client.app.state.opa = UnavailableEngine()
+    assert operation(client, h, changed, "activate").status_code == 503
+    assert client.get(f"{PREFIX}/policies/{first['id']}").json()["status"] == "DRAFT"
+    client.app.state.opa = engine
+    invalid = policy(client, h, [{**match, "definition_hash": "0" * 64, "effect": "ALLOW"}])
+    assert operation(client, h, invalid, "activate").status_code == 422
+    response = client.post(
+        PREFIX + "/policies", headers=h, json={"rules": [], "rego_source": "not permitted"}
+    )
+    assert response.status_code == 422
+
+
+def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engine):
+    owner = auth_db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
+    agent = agents.create_agent(auth_db, owner, "Policy gateway", owner)
+    token = agents.issue(auth_db, owner, agent["id"])["credential"]
+    script = Path(__file__).resolve().parents[1] / "fixtures" / "mcp_stdio_server.py"
+    profile = tmp_path / "profiles.json"
+    profile.write_text(
+        json.dumps({"fixture": {"executable": sys.executable, "script": str(script)}}),
+        encoding="utf-8",
+    )
+    app = create_app(auth_path, ORIGIN, profile)
+    app.state.opa = engine
+    with TestClient(app, base_url=ORIGIN) as client:
+        h = login(client)
+        add_security(client, h)
+        response = client.post(
+            PREFIX + "/servers", headers=h, json={"name": "Fixture", "profile_key": "fixture"}
+        )
+        assert response.status_code == 201
+        sid = response.json()["id"]
+        assert client.post(f"{PREFIX}/servers/{sid}/connect", headers=h).status_code == 200
+        h = login(client, "security")
+        assert client.post(f"{PREFIX}/servers/{sid}/discover", headers=h).status_code == 200
+        tool = client.get(PREFIX + "/tools").json()["items"][0]
+        version = client.get(f"{PREFIX}/tools/{tool['id']}/definitions").json()["items"][0]
+        response = client.post(
+            f"{PREFIX}/definitions/{version['id']}/approve",
+            headers=h,
+            json={
+                "expected_hash": version["definition_hash"],
+                "note": "Fixture reviewed",
+                "binding": {"action": "read", "resource_argument": "value"},
+            },
+        )
+        assert response.status_code == 200, response.text
+        match = {
+            "agent_id": agent["id"],
+            "tool_name": tool["public_name"],
+            "definition_hash": version["definition_hash"],
+            "action": "read",
+            "resource": "F001",
+        }
+        rules = [
+            {**match, "effect": "ALLOW"},
+            {**match, "resource": "F002", "effect": "REQUIRE_APPROVAL"},
+            {**match, "resource": "F003", "effect": "ALLOW"},
+            {**match, "resource": "F003", "effect": "DENY"},
+        ]
+        active = policy(client, h, rules)
+        response = operation(client, h, active, "activate")
+        assert response.status_code == 200, response.text
+        mh = {
+            "Authorization": "Bearer " + token,
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2025-11-25",
+        }
+
+        def rpc(method, params=None, notification=False):
+            body = {"jsonrpc": "2.0", "method": method}
+            if not notification:
+                body["id"] = 1
+            if params is not None:
+                body["params"] = params
+            return client.post("/mcp", headers=mh, json=body)
+
+        response = rpc(
+            "initialize",
+            {
+                "protocolVersion": "2025-11-25",
+                "capabilities": {},
+                "clientInfo": {"name": "test", "version": "1"},
+            },
+        )
+        assert response.status_code == 200
+        mh["Mcp-Session-Id"] = response.headers["Mcp-Session-Id"]
+        assert rpc("notifications/initialized", notification=True).status_code == 202
+        assert rpc("tools/list").json()["result"]["tools"][0]["name"] == tool["public_name"]
+
+        def call(resource):
+            return rpc(
+                "tools/call", {"name": tool["public_name"], "arguments": {"value": resource}}
+            ).json()["result"]
+
+        for resource, expected in (
+            ("F001", "ALLOW"),
+            ("F002", "REQUIRE_APPROVAL"),
+            ("F003", "DENY"),
+            ("F004", "DENY"),
+        ):
+            result = call(resource)
+            assert result["_meta"]["sentinelDecision"] == expected
+            assert result["isError"]
+            row = auth_db.execute(
+                "SELECT decision,execution_status,policy_id FROM tool_calls WHERE id=?",
+                (result["_meta"]["sentinelCallId"],),
+            ).fetchone()
+            assert tuple(row) == (expected, "NOT_SENT", active["id"])
+        app.state.opa = UnavailableEngine()
+        assert rpc("tools/list").json()["result"]["tools"] == []
+        result = call("F001")
+        assert result["_meta"]["sentinelDecision"] == "DENY"
+        assert result["content"][0]["text"] == "POLICY_UNAVAILABLE"
+        app.state.opa = engine
+        assert operation(client, h, active, "deactivate").status_code == 200
+        assert rpc("tools/list").json()["result"]["tools"] == []
+        assert call("F001")["_meta"]["sentinelDecision"] == "DENY"
