@@ -1,3 +1,3 @@
 # SQLite migrations
 
-The 15 domain tables will be implemented in the database milestone. This directory is reserved for ordered SQL migrations, version tracking and rollback/backup documentation. No schema is initialized by this scaffold. Use Python's standard sqlite3 module; enable foreign keys on every connection and validate WAL on a disk database. Do not commit live databases or credentials.
+Eight ordered SQL files implement the 15 domain tables in section 3.9 of the approved four-chapter report. One additional internal STRICT table, schema_migrations, records migration checksums and timestamps. SQLite 3.37+ with JSON functions and WAL is required. Existing migrations are immutable; add numbered migrations for future changes. The runner rejects changed, missing, duplicate or non-contiguous migration history and applies changes atomically. All foreign keys restrict deletion of referenced records. Do not store secrets or live databases in Git.

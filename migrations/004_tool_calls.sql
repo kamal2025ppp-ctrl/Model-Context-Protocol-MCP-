@@ -1,0 +1,21 @@
+CREATE TABLE tool_calls (
+    id TEXT PRIMARY KEY NOT NULL,
+    agent_id INTEGER NOT NULL REFERENCES agents(id) ON DELETE RESTRICT,
+    rpc_id TEXT NOT NULL CHECK (json_valid(rpc_id)),
+    tool_name TEXT NOT NULL,
+    definition_id INTEGER REFERENCES tool_definitions(id) ON DELETE RESTRICT,
+    policy_id INTEGER REFERENCES security_policies(id) ON DELETE RESTRICT,
+    arguments_hash TEXT NOT NULL CHECK (length(arguments_hash) = 64 AND arguments_hash NOT GLOB '*[^0-9a-f]*'),
+    arguments_safe_json TEXT CHECK (arguments_safe_json IS NULL OR json_valid(arguments_safe_json)),
+    resource_key TEXT,
+    action TEXT,
+    decision TEXT NOT NULL CHECK (decision IN ('PENDING', 'ALLOW', 'DENY', 'REQUIRE_APPROVAL')),
+    reason_code TEXT,
+    execution_status TEXT NOT NULL CHECK (execution_status IN ('NOT_SENT', 'DISPATCHED', 'SUCCEEDED', 'FAILED', 'UNKNOWN')),
+    response_status TEXT NOT NULL CHECK (response_status IN ('NOT_RECEIVED', 'RELEASED', 'BLOCKED', 'ERROR')),
+    created_at TEXT NOT NULL,
+    dispatched_at TEXT,
+    finished_at TEXT,
+    processing_ms REAL CHECK (processing_ms >= 0),
+    CHECK (decision = 'ALLOW' OR execution_status = 'NOT_SENT')
+) STRICT;
