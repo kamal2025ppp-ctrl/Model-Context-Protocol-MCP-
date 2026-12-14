@@ -161,13 +161,21 @@ async def admit(request, rpc_id, name, arguments, session_id):
                     ):
                         raise AuthError(403, "DEFINITION_CHANGED")
                     latest = active_policy(db)
-                    if latest is None or (latest["id"], latest["policy_hash"]) != (
-                        policy["id"], policy["policy_hash"]
-                    ):
+                    if latest is None or latest != policy:
                         raise AuthError(403, "POLICY_CHANGED")
                 except AuthError as error:
                     decision, reason = "DENY", error.code
             return _record(
-                db, agent["id"], rpc_id, name, arguments, row, action, resource, reason,
-                started, decision, policy["id"] if policy else None,
+                db,
+                agent["id"],
+                rpc_id,
+                name,
+                arguments,
+                row,
+                action,
+                resource,
+                reason,
+                started,
+                decision,
+                policy["id"] if policy else None,
             )

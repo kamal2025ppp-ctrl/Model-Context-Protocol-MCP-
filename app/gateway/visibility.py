@@ -80,9 +80,7 @@ async def visible_tools(request):
                 authorization.partition(" ")[2],
             )
             latest = active_policy(db)
-            if latest is None or (latest["id"], latest["policy_hash"]) != (
-                policy["id"], policy["policy_hash"]
-            ):
+            if latest is None or latest != policy:
                 return []
             current = _candidates(db, pool)
             return [

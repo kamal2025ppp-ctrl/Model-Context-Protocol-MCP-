@@ -41,9 +41,8 @@ def active_policy(db):
 def verify(item):
     try:
         rules = PolicyDraft.model_validate({"rules": item["rules"]}).model_dump()["rules"]
-        if item["rego_source"] != trusted_source() or digest(item["rego_source"], rules) != item[
-            "policy_hash"
-        ]:
+        computed = digest(item["rego_source"], rules)
+        if item["rego_source"] != trusted_source() or computed != item["policy_hash"]:
             raise ValueError("Policy integrity mismatch")
     except (ValueError, TypeError, KeyError, OSError) as error:
         raise AuthError(409, "POLICY_INTEGRITY_INVALID") from error
@@ -75,7 +74,14 @@ def create(db, actor, rules):
         """INSERT INTO security_policies
         (version_no,rego_source,policy_data_json,policy_hash,status,author_id,created_at)
         VALUES (?,?,?,?,'DRAFT',?,?)""",
-        (version, source, canonical_json({"rules": rules}), digest(source, rules), actor, timestamp()),
+        (
+            version,
+            source,
+            canonical_json({"rules": rules}),
+            digest(source, rules),
+            actor,
+            timestamp(),
+        ),
     ).lastrowid
     audit(db, actor, policy_id, "POLICY_CREATED")
     return get_policy(db, policy_id)

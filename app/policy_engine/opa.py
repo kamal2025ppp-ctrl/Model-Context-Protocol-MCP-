@@ -26,13 +26,13 @@ class OpaEngine:
         self.executable = str(Path(found).resolve()) if found else None
 
     def evaluate(self, source: str, payload: dict, query: str):
-        if (
-            self.executable is None
-            or source != trusted_source()
-            or query not in {"decision", "visible"}
-        ):
-            raise AuthError(503, "POLICY_UNAVAILABLE")
         try:
+            if (
+                self.executable is None
+                or source != trusted_source()
+                or query not in {"decision", "visible"}
+            ):
+                raise AuthError(503, "POLICY_UNAVAILABLE")
             with tempfile.TemporaryDirectory(prefix="sentinel-opa-") as directory:
                 policy = Path(directory) / "access.rego"
                 policy.write_text(source, encoding="utf-8", newline="\n")
@@ -71,7 +71,7 @@ class OpaEngine:
             ):
                 raise ValueError("Invalid visibility result")
             return value
-        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError) as error:
+        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, IndexError) as error:
             raise AuthError(503, "POLICY_UNAVAILABLE") from error
 
 
