@@ -9,7 +9,8 @@ from app.authentication.tokens import timestamp
 from app.discovery.definitions import canonical_json
 
 # Only fixed operational codes and non-secret IDs/counts are exported.
-REASONS = set("""
+REASONS = set(
+    """
 TOOL_NOT_AVAILABLE DEFINITION_CHANGED DEFINITION_INVALID DEFINITION_TOO_DEEP
 DEFINITION_TOO_LARGE TOOL_NAME_INVALID SCHEMA_INVALID SCHEMA_DIALECT_UNSUPPORTED
 SCHEMA_REFERENCE_UNSUPPORTED SCHEMA_REFERENCE_INVALID SCHEMA_COMPLEXITY_UNSUPPORTED
@@ -27,13 +28,16 @@ RESPONSE_CONTENT_UNSUPPORTED RESPONSE_SCHEMA_INVALID RESPONSE_INVALID RESPONSE_R
 EXECUTION_UNKNOWN EXECUTION_CANCELLED EXECUTION_TIMEOUT INTERRUPTED_EXECUTION
 TOOL_EXECUTION_FAILED SESSION_INVALID SESSION_REQUIRED AGENT_CREDENTIAL_INVALID
 PERMISSION_DENIED ORIGIN_INVALID CSRF_INVALID
-""".split())
-ENUM_VALUES = set("""
+""".split()
+)
+ENUM_VALUES = set(
+    """
 SYSTEM_ADMIN SECURITY_ADMIN APPROVER AUDITOR ACTIVE PENDING SUSPENDED DISABLED
 ALLOW DENY REQUIRE_APPROVAL NOT_SENT DISPATCHED SUCCEEDED FAILED UNKNOWN
 NOT_RECEIVED RELEASED BLOCKED ERROR OPEN ACKNOWLEDGED CLOSED INVALIDATED
 CONFIRMED FALSE_POSITIVE MITIGATED OTHER
-""".split())
+""".split()
+)
 COUNTS = {"new", "changed", "unchanged", "missing", "revoked", "server_id", "tool_id"}
 INDICATORS = {
     "INSTRUCTION_OVERRIDE",
@@ -68,9 +72,8 @@ def safe_details(raw):
         elif key == "codes" and isinstance(item, list):
             output[key] = sorted({x for x in item if isinstance(x, str) and x in INDICATORS})
         elif key == "fields" and isinstance(item, list):
-            output[key] = sorted(
-                {x for x in item if isinstance(x, str) and x in {"username", "display_name", "role"}}
-            )
+            allowed = {"username", "display_name", "role"}
+            output[key] = sorted({x for x in item if isinstance(x, str) and x in allowed})
     return output
 
 
