@@ -1,4 +1,4 @@
-"""Local FastAPI entry point for the authentication milestone."""
+"""Local FastAPI entry point for administrative services."""
 
 import os
 from collections.abc import AsyncIterator
@@ -12,6 +12,8 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1.auth import router
+from app.api.v1.roles import router as roles_router
+from app.api.v1.users import router as users_router
 from app.authentication.errors import AuthError
 from app.authentication.rate_limit import LoginLimiter
 from app.authentication.service import AuthService
@@ -72,9 +74,11 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "authentication"}
+        return {"status": "online", "milestone": "users_rbac"}
 
     app.include_router(router, prefix="/api/v1")
+    app.include_router(users_router, prefix="/api/v1")
+    app.include_router(roles_router, prefix="/api/v1")
     return app
 
 

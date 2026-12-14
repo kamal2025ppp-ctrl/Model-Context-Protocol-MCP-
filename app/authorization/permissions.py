@@ -1,0 +1,44 @@
+"""Reusable administrative permission checks inside the operation transaction."""
+
+import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
+
+from fastapi import Request
+
+from app.authentication.errors import AuthError
+from app.authentication.service import AuthService
+from app.database.seed import ROLE_PERMISSIONS
+
+
+def require_permission(db: sqlite3.Connection, actor: sqlite3.Row, permission: str) -> None:
+    # Fixed role ceiling: even a stray database grant cannot widen the approved matrix.
+    if permission not in ROLE_PERMISSIONS.get(actor["role"], set()):
+        raise AuthError(403, "PERMISSION_DENIED")
+    grant = db.execute(
+        """SELECT 1 FROM role_permissions rp JOIN permissions p ON p.id=rp.permission_id
+        WHERE rp.role_id=? AND p.code=?""",
+        (actor["role_id"], permission),
+    ).fetchone()
+    if grant is None:
+        raise AuthError(403, "PERMISSION_DENIED")
+
+
+@contextmanager
+def authorized_session(
+    request: Request, permission: str, *, write: bool = False
+) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
+    """Check identity, grant and (for writes) origin/CSRF in the same transaction."""
+    if write and request.headers.get("origin") != request.app.state.origin:
+        raise AuthError(403, "ORIGIN_INVALID")
+    auth: AuthService = request.app.state.auth
+    with auth.database.session(write=write) as db:
+        actor = auth.require_session(db, request.cookies.get("sentinel_session"))
+        if write:
+            auth.require_csrf(
+                actor,
+                request.cookies.get("sentinel_csrf"),
+                request.headers.get("x-csrf-token"),
+            )
+        require_permission(db, actor, permission)
+        yield db, actor

@@ -10,6 +10,7 @@ from app.authentication.errors import AuthError
 from app.authentication.passwords import hash_password, verify_password
 from app.authentication.tokens import new_token, timestamp, token_hash
 from app.database.manager import Database
+from app.database.seed import ROLE_PERMISSIONS
 
 # A fixed-format dummy hash performs the same scrypt work for unknown usernames.
 DUMMY_HASH = "scrypt$v1$" + "0" * 32 + "$" + "0" * 64
@@ -34,7 +35,7 @@ class AuthService:
             "username": row["username"],
             "display_name": row["display_name"],
             "role": row["role"],
-            "permissions": permissions,
+            "permissions": [p for p in permissions if p in ROLE_PERMISSIONS.get(row["role"], set())],
         }
 
     def login(self, username: str, password: str) -> tuple[dict, str, str, int]:
