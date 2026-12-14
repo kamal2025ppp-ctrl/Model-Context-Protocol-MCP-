@@ -2,13 +2,15 @@
 
 Local graduation-project prototype: zero-trust gateway for MCP tools.
 
-**Current milestone: infrastructure only.** No business endpoints, authentication, gateway, database domain tables, dashboard, independent MCP client or tool server are implemented. Do not use this scaffold as a security product.
+**Milestone: database and administrative authentication.** No gateway, dashboard, independent MCP client or tool server has been implemented yet. Do not use this prototype as a production security product.
 
 - Python 3.12, FastAPI, Uvicorn, SQLite (stdlib), MCP SDK v1, OPA/Rego v1, JSON Schema Draft 2020-12.
-- Target protocol revision: 2025-11-25; a smoke test checks SDK support.
+- Target protocol revision: 2025-11-25.
 - pytest, Ruff, Locust; GitHub Actions on Windows and Linux.
-- Local development: see [docs/development.md](docs/development.md).
-- Scope and next steps: [docs/scope.md](docs/scope.md).
-- Security handling: [SECURITY.md](SECURITY.md).
+- Local development: [docs/development.md](docs/development.md).
+- Database: [docs/database.md](docs/database.md).
+- Local administrative authentication: [docs/authentication.md](docs/authentication.md).
+- Scope: [docs/scope.md](docs/scope.md).
+- Security: [SECURITY.md](SECURITY.md).
 
-Dependency ranges deliberately stay within compatible major release lines. Resolve and record exact versions after the first successful CI run, before implementation proceeds. No credentials or database files are committed.
+No default credentials or live database files are committed. The server is loopback-only and single-worker during this milestone.
