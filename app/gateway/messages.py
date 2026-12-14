@@ -58,9 +58,7 @@ def decode(body: bytes) -> dict:
         raise RpcError(-32600, "Invalid Request")
     request_id = value.get("id")
     if "id" in value and (
-        type(request_id) not in (str, int)
-        or isinstance(request_id, str)
-        and len(request_id) > 128
+        type(request_id) not in (str, int) or isinstance(request_id, str) and len(request_id) > 128
     ):
         raise RpcError(-32600, "Invalid Request")
     if (

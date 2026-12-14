@@ -241,6 +241,9 @@ def test_approved_tool_preflight_with_real_stdio(auth_path, auth_db, identity, t
         response = rpc(client, h, "tools/call", {"name": name, "arguments": {"value": "F001"}})
         assert response.json()["result"]["content"][0]["text"] == "DEFINITION_CHANGED"
         assert store.get_tool(auth_db, tool["id"])["status"] == "SUSPENDED"
-        assert auth_db.execute(
-            "SELECT count(*) FROM tool_calls WHERE execution_status<>'NOT_SENT'"
-        ).fetchone()[0] == 0
+        assert (
+            auth_db.execute(
+                "SELECT count(*) FROM tool_calls WHERE execution_status<>'NOT_SENT'"
+            ).fetchone()[0]
+            == 0
+        )
