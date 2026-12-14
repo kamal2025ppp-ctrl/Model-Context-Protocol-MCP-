@@ -121,9 +121,12 @@ def test_non_admin_roles_denied(client, auth_path, role):
             f"{PREFIX}/users/{target}/status", headers=headers(other), json={"is_active": False}
         )
         assert response.status_code == 403
-        assert other.post(
-            f"{PREFIX}/users/{target}/sessions/revoke", headers=headers(other)
-        ).status_code == 403
+        assert (
+            other.post(
+                f"{PREFIX}/users/{target}/sessions/revoke", headers=headers(other)
+            ).status_code
+            == 403
+        )
 
 
 def test_csrf_required_for_user_writes(client):

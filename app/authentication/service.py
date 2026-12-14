@@ -35,7 +35,9 @@ class AuthService:
             "username": row["username"],
             "display_name": row["display_name"],
             "role": row["role"],
-            "permissions": [p for p in permissions if p in ROLE_PERMISSIONS.get(row["role"], set())],
+            "permissions": [
+                p for p in permissions if p in ROLE_PERMISSIONS.get(row["role"], set())
+            ],
         }
 
     def login(self, username: str, password: str) -> tuple[dict, str, str, int]:

@@ -71,11 +71,21 @@ def list_users(
     where = " WHERE " + " AND ".join(conditions) if conditions else ""
     total = db.execute("SELECT count(*)" + USER_JOIN + where, args).fetchone()[0]
     rows = db.execute(
-        "SELECT " + PUBLIC_FIELDS + USER_JOIN + where + " ORDER BY "
-        + SORT_SQL[sort] + " LIMIT ? OFFSET ?",
+        "SELECT "
+        + PUBLIC_FIELDS
+        + USER_JOIN
+        + where
+        + " ORDER BY "
+        + SORT_SQL[sort]
+        + " LIMIT ? OFFSET ?",
         (*args, limit, offset),
     )
-    return {"items": [_public(row) for row in rows], "total": total, "offset": offset, "limit": limit}
+    return {
+        "items": [_public(row) for row in rows],
+        "total": total,
+        "offset": offset,
+        "limit": limit,
+    }
 
 
 def _role_id(db: sqlite3.Connection, role: str) -> int:
@@ -93,9 +103,7 @@ def _check_username(db: sqlite3.Connection, username: str, exclude: int = 0) -> 
         raise AuthError(409, "USERNAME_EXISTS")
 
 
-def _protect_last_admin(
-    db: sqlite3.Connection, old: dict, new_role: str, new_active: bool
-) -> None:
+def _protect_last_admin(db: sqlite3.Connection, old: dict, new_role: str, new_active: bool) -> None:
     if old["role"] != "SYSTEM_ADMIN" or not old["is_active"]:
         return
     if new_role == "SYSTEM_ADMIN" and new_active:
