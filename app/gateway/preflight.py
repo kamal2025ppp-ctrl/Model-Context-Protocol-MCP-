@@ -161,12 +161,11 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
             request.app.state.mcp_sessions.require(
                 session_id, agent["id"], authorization.partition(" ")[2]
             )
-            current = current_tool(db, name)
             if stored_mismatch:
                 store.fail_discovery(db, None, row["server_id"], reason)
             if policy is not None:
                 try:
-                    require_unchanged(db, name, row)
+                    current = require_unchanged(db, name, row)
                     current_action, current_resource = _check(current, arguments)
                     if (
                         current["definition_id"] != row["definition_id"]

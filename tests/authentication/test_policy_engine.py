@@ -19,8 +19,11 @@ from app.authentication.tokens import timestamp
 from app.database.manager import Database
 from app.discovery import store as discovery
 from app.discovery.definitions import fingerprint, inspect_definition
+from app.gateway import execution
+from app.gateway.context import current_tool, require_unchanged
 from app.gateway.execution import recover_interrupted
 from app.main import create_app
+from app.policy_engine import store as policy_store
 from app.policy_engine.opa import OpaEngine, trusted_source
 from app.schemas.discovery import Approve
 from app.services import agents
@@ -275,7 +278,7 @@ def benchmark(client, app, server_id, protected_call):
     print("SENTINEL_BENCHMARK " + json.dumps(report, sort_keys=True))
 
 
-def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engine):
+def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engine, monkeypatch):
     owner = auth_db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
     agent = agents.create_agent(auth_db, owner, "Policy gateway", owner)
     token = agents.issue(auth_db, owner, agent["id"])["credential"]
@@ -382,6 +385,22 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
                 assert result["_meta"]["sentinelResponseStatus"] == "RELEASED"
         if sys.platform.startswith("linux") and os.environ.get("MCP_SENTINEL_REQUIRE_OPA") == "1":
             benchmark(client, app, sid, call)
+        original_inspector = execution.inspect_response
+
+        def inspect_and_revoke(*args, **kwargs):
+            inspected = original_inspector(*args, **kwargs)
+            with Database(auth_path).session(write=True) as db:
+                policy_store.deactivate(db, owner, active["id"], active["policy_hash"])
+            return inspected
+
+        with monkeypatch.context() as patch:
+            patch.setattr(execution, "inspect_response", inspect_and_revoke)
+            revoked = call("F001")
+            assert revoked["_meta"]["sentinelExecutionStatus"] == "SUCCEEDED"
+            assert revoked["_meta"]["sentinelResponseStatus"] == "BLOCKED"
+            assert revoked["content"][0]["text"] == "POLICY_CHANGED"
+            assert "structuredContent" not in revoked
+        assert operation(client, h, active, "rollback").status_code == 200
         approval_id = call("F002")["_meta"]["sentinelApprovalId"]
         # The review API is tested separately; here exercise admission through MCP.
         approvals.review(auth_db, owner, approval_id, "Reviewed", "APPROVED")
@@ -448,3 +467,20 @@ def test_interrupted_dispatch_is_not_resumed(auth_path, auth_db, target):
         (call_id,),
     ).fetchone()[0]
     assert count == 1
+
+
+def test_context_recheck_rejects_binding_or_server_change(auth_db, target):
+    match, _ = target
+    name = match["tool_name"]
+    previous = current_tool(auth_db, name)
+    assert require_unchanged(auth_db, name, previous)["definition_id"] == previous["definition_id"]
+    auth_db.execute(
+        "UPDATE tool_definitions SET resource_binding_json=? WHERE id=?",
+        ('{"action":"write","resource_argument":"record_id"}', previous["definition_id"]),
+    )
+    with pytest.raises(AuthError, match="DEFINITION_CHANGED"):
+        require_unchanged(auth_db, name, previous)
+    current = current_tool(auth_db, name)
+    auth_db.execute("UPDATE mcp_servers SET is_enabled=0 WHERE id=?", (current["server_id"],))
+    with pytest.raises(AuthError, match="DEFINITION_CHANGED"):
+        require_unchanged(auth_db, name, current)
