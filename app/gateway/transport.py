@@ -127,7 +127,10 @@ async def post(request: Request):
                 payload = {
                     "isError": True,
                     "content": [
-                        {"type": "text", "text": decision.get("execution_reason", decision["reason"])}
+                        {
+                            "type": "text",
+                            "text": decision.get("execution_reason", decision["reason"]),
+                        }
                     ],
                 }
             metadata = {

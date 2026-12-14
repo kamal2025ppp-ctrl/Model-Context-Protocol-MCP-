@@ -70,7 +70,9 @@ def _finish(db, call_id, state, response, reason, elapsed):
 def recover_interrupted(database):
     """Single-worker startup reconciliation; never resume a previous dispatch."""
     with database.session(write=True) as db:
-        rows = db.execute("SELECT id FROM tool_calls WHERE execution_status='DISPATCHED'").fetchall()
+        rows = db.execute(
+            "SELECT id FROM tool_calls WHERE execution_status='DISPATCHED'"
+        ).fetchall()
         for row in rows:
             _finish(db, row[0], "UNKNOWN", "ERROR", "INTERRUPTED_EXECUTION", None)
 

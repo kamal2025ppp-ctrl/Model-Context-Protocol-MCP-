@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 from app.approvals import store as approvals
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
-from app.discovery import store as discovery
 from app.database.manager import Database
+from app.discovery import store as discovery
 from app.discovery.definitions import fingerprint, inspect_definition
 from app.gateway.execution import recover_interrupted
 from app.main import create_app
