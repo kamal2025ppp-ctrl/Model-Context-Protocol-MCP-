@@ -1,0 +1,14 @@
+# Security events, calls and audit (stage 13)
+
+All routes are under /api/v1 and require a valid administrative session and the existing fixed permissions. SYSTEM_ADMIN, SECURITY_ADMIN and AUDITOR can read calls, events and audit logs. Only SECURITY_ADMIN can acknowledge/resolve an event, with Origin and CSRF checks. Only AUDITOR can export audit records. APPROVER continues to use the separate approvals queue.
+
+- GET /calls, /calls/{id}, /calls/{id}/validation, /calls/{id}/response, /calls/{id}/timeline.
+- GET /decisions/allowed, /decisions/denied, /decisions/pending, /decisions/statistics. Pending is the historical REQUIRE_APPROVAL decision, not the current approval queue; query /approvals?status=PENDING for current outstanding approvals.
+- GET /events, /events/stats, /events/{id}; POST /events/{id}/acknowledge and /resolve.
+- GET /audit, /audit/{id}, /audit/trace/{call_id}, /audit/export (JSON attachment).
+
+List filters are exact, parameterized and bounded. Date filters use ISO-8601 timestamps with explicit offsets; start inclusive, end exclusive, normalized to UTC milliseconds. Lists have offset (0–100000), limit (1–100), total and deterministic newest-first sorting. Audit export is a page of at most 1000 records, with total/offset/limit; it uses the same redaction as the audit list, not a database dump. Trace pages use the same offset/limit separately for the audit and event lists. There is no fabricated per-stage validation history or raw upstream result.
+
+Security events originate from discovery, execution and finalized denied calls, plus failed login/password-change attempts. Control failure is HIGH, invalid arguments/unauthorized calls/approval denial MEDIUM, other denied calls LOW. Classification is deterministic triage, not proof of attack. An event moves OPEN -> ACKNOWLEDGED -> CLOSED; no deletion/reopening endpoint. Review requires a fixed reason (CONFIRMED, FALSE_POSITIVE, MITIGATED or OTHER); each transition and reason is audited in the same transaction. No unbounded free-text review notes are stored. No live alert delivery service or automatic escalation yet. Unauthenticated/malformed MCP ingress is not comprehensively recorded as security events; request-level denial auditing is limited to authenticated calls that reach admission. Database retention is still a future maintenance stage.
+
+Read models intentionally omit raw RPC IDs, arguments, their hashes, resource hashes, raw definitions and raw results. Unregistered tool names are hidden. Log/event details are projected through a strict allowlist of fixed codes, typed identifiers, enums and counts; unknown detail fields are omitted. No credentials, free-form notes or raw response content in exports. These are application-level protections, not cryptographically tamper-evident logs or a defense against an OS administrator altering the SQLite file. No database schema change.

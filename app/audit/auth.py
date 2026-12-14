@@ -19,3 +19,10 @@ def record_auth(
         VALUES (?, ?, ?, ?, '{}', ?)""",
         (user_id, code, reference, outcome, timestamp()),
     )
+    if outcome == "DENIED" and code in {"LOGIN", "PASSWORD_CHANGE"}:
+        db.execute(
+            """INSERT INTO security_events
+            (event_type,severity,details_json,review_status,created_at)
+            VALUES ('AUTHENTICATION_DENIED','MEDIUM','{}','OPEN',?)""",
+            (timestamp(),),
+        )

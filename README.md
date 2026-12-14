@@ -2,7 +2,7 @@
 
 Local graduation-project prototype: zero-trust gateway for MCP tools.
 
-**Milestone: database, administrative authentication, fixed RBAC, MCP registry, tool discovery, gateway preflight, OPA policy decisions, human approvals and inspected tool execution.** No dashboard, independent MCP client or tool server has been implemented yet. Do not use this prototype as a production security product.
+**Milestone: database, administrative authentication, fixed RBAC, MCP registry, tool discovery, gateway preflight, OPA policy decisions, human approvals, inspected tool execution and security observability.** No dashboard, independent MCP client or tool server has been implemented yet. Do not use this prototype as a production security product.
 
 - Python 3.12, FastAPI, Uvicorn, SQLite (stdlib), MCP SDK v1, OPA/Rego v1, JSON Schema Draft 2020-12.
 - Target protocol revision: 2025-11-25.
@@ -17,6 +17,7 @@ Local graduation-project prototype: zero-trust gateway for MCP tools.
 - Policies: [docs/policies.md](docs/policies.md).
 - Approvals: [docs/approvals.md](docs/approvals.md).
 - Execution: [docs/execution.md](docs/execution.md).
+- Security observability: [docs/observability.md](docs/observability.md).
 - Scope: [docs/scope.md](docs/scope.md).
 - Security: [SECURITY.md](SECURITY.md).
 

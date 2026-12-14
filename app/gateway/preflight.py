@@ -6,6 +6,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from app.approvals import store as approvals
+from app.audit.observability import record_denial
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
 from app.discovery import store
@@ -248,6 +249,8 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                         (canonical_json({"reason": error.code}), result["call_id"]),
                     )
                     result.update(decision="DENY", reason=error.code)
+            if result["decision"] == "DENY":
+                record_denial(db, result["call_id"], result["reason"])
             if decision == "ALLOW":
                 mark_dispatch(db, result["call_id"], accepted_id)
         if decision == "ALLOW":
