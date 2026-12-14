@@ -90,9 +90,10 @@ def test_update_preserves_data(database_path, tmp_path):
         assert migrate(db, directory) == [9]
     assert initialize(database_path, directory) == []
     with closing(connect(database_path)) as db:
-        assert db.execute(
+        value = db.execute(
             "SELECT value_json FROM system_settings WHERE key='retention_days'"
-        ).fetchone()[0] == "45"
+        ).fetchone()[0]
+        assert value == "45"
 
 
 def test_modified_migration_rejected(database_path, tmp_path):
@@ -121,9 +122,9 @@ def test_failed_migration_is_atomic(tmp_path):
 def test_parameter_binding(db, records):
     payload = "' OR 1=1 --"
     assert fetch_one(db, "SELECT id FROM users WHERE username = ?", (payload,)) is None
-    assert fetch_one(db, "SELECT id FROM users WHERE username = ?", ("fixture",))[0] == (
-        records["user"]
-    )
+    row = fetch_one(db, "SELECT id FROM users WHERE username = ?", ("fixture",))
+    assert row is not None
+    assert row[0] == records["user"]
 
 
 def test_backup_and_restore(database_path, tmp_path):
@@ -133,9 +134,10 @@ def test_backup_and_restore(database_path, tmp_path):
     restored = restore_to_new_database(snapshot, tmp_path / "restored.sqlite3")
     with closing(connect(restored)) as db:
         check_integrity(db)
-        assert db.execute(
+        value = db.execute(
             "SELECT value_json FROM system_settings WHERE key='retention_days'"
-        ).fetchone()[0] == "45"
+        ).fetchone()[0]
+        assert value == "45"
     with pytest.raises(FileExistsError):
         restore_to_new_database(snapshot, restored)
     with pytest.raises(ValueError):
