@@ -42,7 +42,18 @@ def _check(row, arguments):
 
 
 def _record(
-    db, agent_id, rpc_id, name, arguments, row, action, resource, reason, started, decision, policy_id
+    db,
+    agent_id,
+    rpc_id,
+    name,
+    arguments,
+    row,
+    action,
+    resource,
+    reason,
+    started,
+    decision,
+    policy_id,
 ):
     call_id = str(uuid4())
     definition_id = row["definition_id"] if row is not None else None

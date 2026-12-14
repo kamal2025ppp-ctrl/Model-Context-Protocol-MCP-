@@ -69,7 +69,9 @@ def list_policies(db, offset, limit):
 
 def create(db, actor, rules):
     source = trusted_source()
-    version = db.execute("SELECT coalesce(max(version_no),0)+1 FROM security_policies").fetchone()[0]
+    version = db.execute("SELECT coalesce(max(version_no),0)+1 FROM security_policies").fetchone()[
+        0
+    ]
     policy_id = db.execute(
         """INSERT INTO security_policies
         (version_no,rego_source,policy_data_json,policy_hash,status,author_id,created_at)

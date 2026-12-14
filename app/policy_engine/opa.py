@@ -71,7 +71,14 @@ class OpaEngine:
             ):
                 raise ValueError("Invalid visibility result")
             return value
-        except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, IndexError) as error:
+        except (
+            OSError,
+            subprocess.SubprocessError,
+            ValueError,
+            TypeError,
+            KeyError,
+            IndexError,
+        ) as error:
             raise AuthError(503, "POLICY_UNAVAILABLE") from error
 
 
