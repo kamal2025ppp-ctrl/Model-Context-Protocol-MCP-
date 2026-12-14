@@ -6,6 +6,7 @@ from app.audit.users import record_user_change
 from app.authentication.bootstrap import USERNAME, normalize_username
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
+from app.services.agents import invalidate
 from app.schemas.users import UserSort
 
 PUBLIC_FIELDS = """u.id, u.username, u.display_name, u.is_active, u.created_at,
@@ -177,6 +178,10 @@ def set_status(db: sqlite3.Connection, actor_id: int, user_id: int, active: bool
     _protect_last_admin(db, old, old["role"], active)
     db.execute("UPDATE users SET is_active=? WHERE id=?", (int(active), user_id))
     revoked = _revoke_sessions(db, user_id) if active != old["is_active"] or not active else 0
+    if not active:
+        agent_ids = db.execute("SELECT id FROM agents WHERE owner_id=?", (user_id,)).fetchall()
+        for agent in agent_ids:
+            invalidate(db, agent[0])
     record_user_change(
         db, actor_id, user_id, "USER_STATUS_CHANGED", {"is_active": active, "revoked": revoked}
     )

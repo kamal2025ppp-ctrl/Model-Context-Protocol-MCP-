@@ -1,0 +1,6 @@
+{
+  "approved_demo": {
+    "executable": "C:/MCP-Sentinel/.venv/Scripts/python.exe",
+    "script": "C:/MCP-Sentinel-local/approved_server.py"
+  }
+}

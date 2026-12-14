@@ -11,20 +11,25 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
+from app.api.v1.agents import router as agents_router
 from app.api.v1.auth import router
 from app.api.v1.roles import router as roles_router
+from app.api.v1.servers import router as servers_router
 from app.api.v1.users import router as users_router
 from app.authentication.errors import AuthError
 from app.authentication.rate_limit import LoginLimiter
 from app.authentication.service import AuthService
+from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
+from app.mcp_adapter.stdio_pool import StdioPool
 from app.middleware.body_limit import BodyLimitMiddleware
 
 
 def create_app(
     database_path: str | Path | None = None,
     origin: str | None = None,
+    profile_path: str | Path | None = None,
 ) -> FastAPI:
     path = database_path or os.environ.get("MCP_SENTINEL_DB_PATH", "data/sentinel.sqlite3")
     origin = origin or os.environ.get("MCP_SENTINEL_ORIGIN", "http://127.0.0.1:8000")
@@ -40,14 +45,20 @@ def create_app(
     ):
         raise ValueError("Only an exact loopback origin is supported")
     database = Database(path)
+    profiles = load_profiles(profile_path or os.environ.get("MCP_SENTINEL_SERVER_PROFILES"))
+    pool = StdioPool(profiles)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         initialize(database.path)
-        yield
+        try:
+            yield
+        finally:
+            await pool.close()
 
     app = FastAPI(title="MCP Sentinel", version="0.1.0", lifespan=lifespan)
     app.state.auth = AuthService(database)
+    app.state.stdio_pool = pool
     app.state.origin = origin
     app.state.secure_cookies = parsed.scheme == "https"
     app.state.login_limiter = LoginLimiter()
@@ -74,11 +85,13 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "users_rbac"}
+        return {"status": "online", "milestone": "mcp_registry"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
     app.include_router(roles_router, prefix="/api/v1")
+    app.include_router(agents_router, prefix="/api/v1")
+    app.include_router(servers_router, prefix="/api/v1")
     return app
 
 

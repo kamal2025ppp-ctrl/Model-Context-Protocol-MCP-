@@ -39,3 +39,6 @@ dist/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Local operator-only MCP profiles
+configs/server_profiles.local.json

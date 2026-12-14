@@ -26,7 +26,7 @@ def require_permission(db: sqlite3.Connection, actor: sqlite3.Row, permission: s
 
 @contextmanager
 def authorized_session(
-    request: Request, permission: str, *, write: bool = False
+    request: Request, permission: str | tuple[str, ...], *, write: bool = False
 ) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
     """Check identity, grant and (for writes) origin/CSRF in the same transaction."""
     if write and request.headers.get("origin") != request.app.state.origin:
@@ -40,5 +40,14 @@ def authorized_session(
                 request.cookies.get("sentinel_csrf"),
                 request.headers.get("x-csrf-token"),
             )
-        require_permission(db, actor, permission)
+        options = (permission,) if isinstance(permission, str) else permission
+        for option in options:
+            try:
+                require_permission(db, actor, option)
+                break
+            except AuthError as error:
+                if error.status != 403:
+                    raise
+        else:
+            raise AuthError(403, "PERMISSION_DENIED")
         yield db, actor
