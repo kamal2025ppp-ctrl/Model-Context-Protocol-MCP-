@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1.agents import router as agents_router
 from app.api.v1.auth import router
+from app.api.v1.discovery import router as discovery_router
 from app.api.v1.roles import router as roles_router
 from app.api.v1.servers import router as servers_router
 from app.api.v1.users import router as users_router
@@ -85,13 +86,14 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "mcp_registry"}
+        return {"status": "online", "milestone": "tool_discovery"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
     app.include_router(roles_router, prefix="/api/v1")
     app.include_router(agents_router, prefix="/api/v1")
     app.include_router(servers_router, prefix="/api/v1")
+    app.include_router(discovery_router, prefix="/api/v1")
     return app
 
 
