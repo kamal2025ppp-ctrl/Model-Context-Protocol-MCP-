@@ -87,5 +87,5 @@ def inspect_response(raw, schema, max_bytes, credential):
         return result
     except ValidationError as error:
         raise AuthError(422, "RESPONSE_SCHEMA_INVALID") from error
-    except (ValueError, TypeError, RecursionError, AttributeError) as error:
+    except (ValueError, TypeError, RecursionError, AttributeError, OverflowError) as error:
         raise AuthError(422, "RESPONSE_INVALID") from error

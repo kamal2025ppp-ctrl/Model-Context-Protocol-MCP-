@@ -28,6 +28,7 @@ from app.authentication.service import AuthService
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
+from app.gateway.admission_limit import AdmissionLimit
 from app.gateway.execution import recover_interrupted
 from app.gateway.sessions import SessionRegistry
 from app.gateway.transport import router as mcp_router
@@ -73,6 +74,7 @@ def create_app(
     app.state.backup_vault = BackupVault(database.path)
     app.state.stdio_pool = pool
     app.state.mcp_sessions = SessionRegistry()
+    app.state.admission_limit = AdmissionLimit()
     app.state.opa = OpaEngine()
     app.state.origin = origin
     app.state.secure_cookies = parsed.scheme == "https"
@@ -100,7 +102,7 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "system_maintenance"}
+        return {"status": "online", "milestone": "backend_validation"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")

@@ -1,5 +1,6 @@
 """Local Streamable HTTP JSON-response subset of MCP 2025-11-25."""
 
+import asyncio
 from uuid import UUID
 
 from fastapi import APIRouter, Request
@@ -46,15 +47,26 @@ async def _read(request):
 
 @router.post("/mcp")
 async def post(request: Request):
-    agent, credential = _identity(request)
-    if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+    agent, _ = _identity(request)
+    with request.app.state.admission_limit.reserve(agent["id"]):
+        return await _post(request)
+
+
+async def _post(request: Request):
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
         raise AuthError(415, "CONTENT_TYPE_INVALID")
     accept = request.headers.get("accept", "")
     media_types = {value.split(";")[0].strip().lower() for value in accept.split(",")}
     if not {"application/json", "text/event-stream"} <= media_types:
         raise AuthError(406, "ACCEPT_INVALID")
     try:
-        message = decode(await _read(request))
+        try:
+            body = await asyncio.wait_for(_read(request), timeout=10)
+        except TimeoutError as error:
+            raise AuthError(408, "REQUEST_TIMEOUT") from error
+        # The bearer may have expired or been revoked while the body was received.
+        agent, credential = _identity(request)
+        message = decode(body)
         method = message["method"]
         params = message.get("params", {})
         request_id = message.get("id")

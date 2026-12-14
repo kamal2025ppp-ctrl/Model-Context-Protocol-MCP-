@@ -42,7 +42,7 @@ jobs:
       - name: Run tests
         env:
           MCP_SENTINEL_REQUIRE_OPA: ${{ runner.os == 'Linux' && '1' || '0' }}
-        run: python -m pytest -q
+        run: python -m pytest -q --capture=tee-sys
   opa:
     name: OPA CLI smoke check
     runs-on: ubuntu-latest

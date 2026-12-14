@@ -7,6 +7,7 @@ from time import perf_counter
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
 from app.discovery.definitions import canonical_json
+from app.gateway.context import require_unchanged
 from app.inspection.responses import inspect_response
 from app.policy_engine.store import active_policy
 from app.services.agents import require_agent
@@ -119,6 +120,16 @@ async def execute(request, admission, row, arguments, limits, started, policy, s
             try:
                 agent = require_agent(db, authorization)
                 request.app.state.mcp_sessions.require(session_id, agent["id"], credential)
+                public_name = db.execute(
+                    "SELECT tool_name FROM tool_calls WHERE id=?", (call_id,)
+                ).fetchone()[0]
+                require_unchanged(db, public_name, row)
+                if pool.state(row["server_id"]) != "CONNECTED":
+                    raise AuthError(403, "SERVER_NOT_CONNECTED")
+                # A tightened response limit also applies before release.
+                current_limit = settings(db)["max_response_bytes"]
+                if len(canonical_json(released).encode("utf-8")) > current_limit:
+                    raise AuthError(422, "RESPONSE_TOO_LARGE")
                 if active_policy(db) != policy:
                     raise AuthError(403, "POLICY_CHANGED")
             except AuthError as error:

@@ -5,6 +5,7 @@ import json
 
 from app.authentication.errors import AuthError
 from app.discovery.definitions import inspect_definition, walk
+from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
 from app.schemas.discovery import ResourceBinding
 from app.services.agents import require_agent
@@ -31,6 +32,7 @@ def _candidates(db, pool):
             binding = ResourceBinding.model_validate_json(row["resource_binding_json"] or "null")
             if definition.digest != row["definition_hash"]:
                 continue
+            check_output_schema(definition.document.get("outputSchema"))
             schema = definition.document["inputSchema"]
             if any(isinstance(n, dict) and UNSUPPORTED.intersection(n) for n in walk(schema)):
                 continue

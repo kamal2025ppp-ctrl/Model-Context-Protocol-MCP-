@@ -3,7 +3,11 @@
 import json
 import os
 import sys
+from concurrent.futures import ThreadPoolExecutor
+from math import ceil
 from pathlib import Path
+from statistics import median
+from time import perf_counter
 from uuid import uuid4
 
 import pytest
@@ -215,6 +219,62 @@ def test_draft_stale_hash_bad_target_and_engine_failure(client, engine, target):
     assert response.status_code == 422
 
 
+def benchmark(client, app, server_id, protected_call):
+    """Measure synthetic direct/protected paths without exposing payloads."""
+    import resource
+
+    async def direct():
+        session = app.state.stdio_pool.connections[server_id].ready.result()
+        value = await session.call_tool("fixture_echo", {"value": "F001"})
+        assert not value.isError
+        assert value.structuredContent == {"result": "F001"}
+
+    def direct_call():
+        client.portal.call(direct)
+
+    def protected():
+        value = protected_call("F001")
+        assert not value["isError"]
+        assert value["structuredContent"] == {"result": "F001"}
+
+    def measure(operation, samples, concurrency):
+        def timed(_):
+            start = perf_counter()
+            operation()
+            return (perf_counter() - start) * 1000
+
+        operation()
+        started = perf_counter()
+        if concurrency == 1:
+            values = [timed(i) for i in range(samples)]
+        else:
+            with ThreadPoolExecutor(max_workers=concurrency) as workers:
+                values = list(workers.map(timed, range(samples)))
+        elapsed = perf_counter() - started
+        values.sort()
+        return {
+            "samples": samples,
+            "median_ms": round(median(values), 3),
+            "p95_ms": round(values[ceil(samples * 0.95) - 1], 3),
+            "max_ms": round(values[-1], 3),
+            "throughput_per_second": round(samples / elapsed, 3),
+        }
+
+    report = {}
+    for concurrency, samples in ((1, 10), (5, 15)):
+        direct_metrics = measure(direct_call, samples, concurrency)
+        protected_metrics = measure(protected, samples, concurrency)
+        delta = round(protected_metrics["p95_ms"] - direct_metrics["p95_ms"], 3)
+        report[str(concurrency)] = {
+            "direct": direct_metrics,
+            "protected": protected_metrics,
+            "p95_delta_ms": delta,
+            "delta_within_250ms": delta <= 250,
+        }
+    report["gateway_process_peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    print("SENTINEL_BENCHMARK " + json.dumps(report, sort_keys=True))
+
+
 def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engine):
     owner = auth_db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
     agent = agents.create_agent(auth_db, owner, "Policy gateway", owner)
@@ -278,7 +338,7 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
         def rpc(method, params=None, notification=False):
             body = {"jsonrpc": "2.0", "method": method}
             if not notification:
-                body["id"] = 1
+                body["id"] = uuid4().hex
             if params is not None:
                 body["params"] = params
             return client.post("/mcp", headers=mh, json=body)
@@ -320,6 +380,8 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
             if expected == "ALLOW":
                 assert result["structuredContent"] == {"result": resource}
                 assert result["_meta"]["sentinelResponseStatus"] == "RELEASED"
+        if sys.platform.startswith("linux") and os.environ.get("MCP_SENTINEL_REQUIRE_OPA") == "1":
+            benchmark(client, app, sid, call)
         approval_id = call("F002")["_meta"]["sentinelApprovalId"]
         # The review API is tested separately; here exercise admission through MCP.
         approvals.review(auth_db, owner, approval_id, "Reviewed", "APPROVED")

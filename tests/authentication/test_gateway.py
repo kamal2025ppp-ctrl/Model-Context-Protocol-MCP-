@@ -8,8 +8,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.authentication.tokens import timestamp
+from app.database.manager import Database
 from app.discovery import store
 from app.discovery.definitions import inspect_definition
+from app.gateway import transport
 from app.main import create_app
 from app.schemas.discovery import Approve
 from app.services import agents
@@ -247,3 +249,30 @@ def test_approved_tool_preflight_with_real_stdio(auth_path, auth_db, identity, t
             ).fetchone()[0]
             == 0
         )
+
+
+def test_credential_revoked_during_body_read(client, identity, monkeypatch):
+    agent_id, credential = identity
+
+    async def revoked_body(request):
+        with Database(client.app.state.auth.database.path).session(write=True) as db:
+            db.execute("UPDATE agents SET expires_at=? WHERE id=?", (timestamp(-1), agent_id))
+        return b'{"jsonrpc":"2.0","id":1,"method":"ping"}'
+
+    h = ready(client, credential)
+    monkeypatch.setattr(transport, "_read", revoked_body)
+    assert rpc(client, h, "ping").status_code == 401
+
+
+def test_body_timeout_releases_reservation(client, identity, monkeypatch):
+    _, credential = identity
+    h = ready(client, credential)
+
+    async def timed_out(request):
+        raise TimeoutError
+
+    monkeypatch.setattr(transport, "_read", timed_out)
+    response = rpc(client, h, "ping")
+    assert response.status_code == 408
+    assert response.json()["error"] == "REQUEST_TIMEOUT"
+    assert client.app.state.admission_limit.active == 0

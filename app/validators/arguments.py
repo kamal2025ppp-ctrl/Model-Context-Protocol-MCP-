@@ -28,6 +28,9 @@ UNSUPPORTED = {
     "contains",
     "uniqueItems",
     "format",
+    "multipleOf",
+    "unevaluatedProperties",
+    "unevaluatedItems",
 }
 
 
@@ -41,7 +44,7 @@ def validate_arguments(document: dict, binding_json: str | None, arguments: dict
         raise AuthError(422, "INVALID_SCHEMA")
     try:
         Draft202012Validator(schema).validate(arguments)
-    except (ValidationError, ValueError, RecursionError) as error:
+    except (ValidationError, ValueError, RecursionError, OverflowError) as error:
         raise AuthError(422, "INVALID_SCHEMA") from error
     try:
         binding = ResourceBinding.model_validate(json.loads(binding_json or "null"))

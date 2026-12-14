@@ -78,6 +78,7 @@ class OpaEngine:
             TypeError,
             KeyError,
             IndexError,
+            AttributeError,
         ) as error:
             raise AuthError(503, "POLICY_UNAVAILABLE") from error
 

@@ -12,22 +12,12 @@ from app.authentication.tokens import timestamp
 from app.discovery import store
 from app.discovery.catalog import read_catalog
 from app.discovery.definitions import canonical_json, fingerprint, inspect_definition
+from app.gateway.context import current_tool, require_unchanged
 from app.gateway.execution import execute, mark_dispatch, settings
 from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
 from app.services.agents import require_agent
 from app.validators.arguments import validate_arguments
-
-
-def _candidate(db, name):
-    return db.execute(
-        """SELECT t.id AS tool_id,t.name,t.status,t.server_id,s.is_enabled,s.profile_key,
-        d.id AS definition_id,d.definition_hash,d.definition_json,d.resource_binding_json
-        FROM tools t JOIN mcp_servers s ON s.id=t.server_id
-        LEFT JOIN tool_definitions d ON d.tool_id=t.id AND d.review_status='APPROVED'
-        WHERE t.public_name=?""",
-        (name,),
-    ).fetchone()
 
 
 def _check(row, arguments):
@@ -113,7 +103,7 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
             request.app.state.mcp_sessions.require(
                 session_id, agent["id"], authorization.partition(" ")[2]
             )
-            row = _candidate(db, name)
+            row = current_tool(db, name)
             action = resource = None
             try:
                 action, resource = _check(row, arguments)
@@ -171,11 +161,12 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
             request.app.state.mcp_sessions.require(
                 session_id, agent["id"], authorization.partition(" ")[2]
             )
-            current = _candidate(db, name)
+            current = current_tool(db, name)
             if stored_mismatch:
                 store.fail_discovery(db, None, row["server_id"], reason)
             if policy is not None:
                 try:
+                    require_unchanged(db, name, row)
                     current_action, current_resource = _check(current, arguments)
                     if (
                         current["definition_id"] != row["definition_id"]
