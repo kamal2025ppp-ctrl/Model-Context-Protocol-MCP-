@@ -43,9 +43,7 @@ def _view(row: sqlite3.Row) -> dict:
 
 
 def get_agent(db: sqlite3.Connection, agent_id: int) -> dict:
-    row = db.execute(
-        "SELECT " + PUBLIC + JOIN + " WHERE a.id=?", (agent_id,)
-    ).fetchone()
+    row = db.execute("SELECT " + PUBLIC + JOIN + " WHERE a.id=?", (agent_id,)).fetchone()
     if row is None:
         raise AuthError(404, "AGENT_NOT_FOUND")
     return _view(row)
@@ -138,11 +136,11 @@ def require_agent(db: sqlite3.Connection, authorization: str | None) -> dict:
     """Authenticate every future MCP operation, independently of browser cookies."""
     scheme, _, credential = (authorization or "").partition(" ")
     digest = token_hash(credential) if scheme.lower() == "bearer" else None
-    row = db.execute(
+    sql = (
         "SELECT " + PUBLIC + JOIN
-        + " WHERE a.token_hash=? AND a.expires_at>? AND a.is_active=1 AND u.is_active=1",
-        (digest, timestamp()),
-    ).fetchone()
+        + " WHERE a.token_hash=? AND a.expires_at>? AND a.is_active=1 AND u.is_active=1"
+    )
+    row = db.execute(sql, (digest, timestamp())).fetchone()
     if row is None:
         raise AuthError(401, "AGENT_CREDENTIAL_INVALID")
     return _view(row)
@@ -150,9 +148,7 @@ def require_agent(db: sqlite3.Connection, authorization: str | None) -> dict:
 
 def activity(db: sqlite3.Connection, agent_id: int, offset: int, limit: int) -> dict:
     get_agent(db, agent_id)
-    total = db.execute(
-        "SELECT count(*) FROM tool_calls WHERE agent_id=?", (agent_id,)
-    ).fetchone()[0]
+    total = db.execute("SELECT count(*) FROM tool_calls WHERE agent_id=?", (agent_id,)).fetchone()[0]
     rows = db.execute(
         """SELECT id,tool_name,decision,reason_code,execution_status,response_status,created_at
         FROM tool_calls WHERE agent_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?""",

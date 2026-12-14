@@ -6,8 +6,8 @@ from app.audit.users import record_user_change
 from app.authentication.bootstrap import USERNAME, normalize_username
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
-from app.services.agents import invalidate
 from app.schemas.users import UserSort
+from app.services.agents import invalidate
 
 PUBLIC_FIELDS = """u.id, u.username, u.display_name, u.is_active, u.created_at,
 r.id AS role_id, r.code AS role"""

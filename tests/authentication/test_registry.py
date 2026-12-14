@@ -43,9 +43,7 @@ def new_agent(client, owner, name="Fixture agent"):
 
 
 def issue(client, agent_id):
-    result = client.post(
-        f"{PREFIX}/agents/{agent_id}/credentials", headers=headers(client)
-    )
+    result = client.post(f"{PREFIX}/agents/{agent_id}/credentials", headers=headers(client))
     assert result.status_code == 200
     return result.json()["credential"]
 
@@ -65,9 +63,7 @@ def test_agent_credential_lifecycle(client, auth_path, auth_db):
     first = issue(client, agent_id)
     assert len(first) == 43
     assert authenticate(auth_path, first)["id"] == agent_id
-    stored = auth_db.execute(
-        "SELECT token_hash FROM agents WHERE id=?", (agent_id,)
-    ).fetchone()[0]
+    stored = auth_db.execute("SELECT token_hash FROM agents WHERE id=?", (agent_id,)).fetchone()[0]
     assert stored == token_hash(first)
     assert stored != first
     second = issue(client, agent_id)
@@ -104,9 +100,7 @@ def test_expired_disabled_and_wrong_scheme(client, auth_path, auth_db):
     assert response.status_code == 200
     with pytest.raises(AuthError):
         authenticate(auth_path, token)
-    response = client.post(
-        f"{PREFIX}/agents/{agent_id}/credentials", headers=headers(client)
-    )
+    response = client.post(f"{PREFIX}/agents/{agent_id}/credentials", headers=headers(client))
     assert response.status_code == 409
     assert client.patch(url, headers=headers(client), json={"is_active": True}).status_code == 200
     with pytest.raises(AuthError):
@@ -183,9 +177,7 @@ def test_agent_ttl_configuration_fail_closed(client, auth_db):
     auth_db.execute(
         "UPDATE system_settings SET value_json='86401' WHERE key='agent_credential_ttl_seconds'"
     )
-    response = client.post(
-        f"{PREFIX}/agents/{agent_id}/credentials", headers=headers(client)
-    )
+    response = client.post(f"{PREFIX}/agents/{agent_id}/credentials", headers=headers(client))
     assert response.status_code == 503
     assert not client.get(f"{PREFIX}/agents/{agent_id}").json()["credential_valid"]
 
@@ -289,8 +281,6 @@ def test_server_shutdown_closes_child(auth_path, profile_path):
         )
         assert response.status_code == 201
         server_id = response.json()["id"]
-        response = client.post(
-            f"{PREFIX}/servers/{server_id}/connect", headers=headers(client)
-        )
+        response = client.post(f"{PREFIX}/servers/{server_id}/connect", headers=headers(client))
         assert response.status_code == 200
     assert not app.state.stdio_pool.connections

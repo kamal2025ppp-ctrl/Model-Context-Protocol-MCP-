@@ -57,6 +57,8 @@ def update_server(db, actor: int, server_id: int, changes: dict) -> dict:
     name = clean_name(changes.get("name", old["name"]))
     enabled = changes.get("is_enabled", old["is_enabled"])
     _check_name(db, name, server_id)
-    db.execute("UPDATE mcp_servers SET name=?,is_enabled=? WHERE id=?", (name, int(enabled), server_id))
+    db.execute(
+        "UPDATE mcp_servers SET name=?,is_enabled=? WHERE id=?", (name, int(enabled), server_id)
+    )
     record_registry(db, actor, "server", server_id, "SERVER_UPDATED")
     return get_server(db, server_id)
