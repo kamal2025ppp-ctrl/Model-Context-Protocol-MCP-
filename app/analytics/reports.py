@@ -1,6 +1,6 @@
 """Read-only aggregates over real recorded gateway activity."""
 
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from math import ceil
 
 from app.audit import observability as logs
@@ -16,10 +16,11 @@ def period(start, end):
     end = logs.utc(end) or timestamp()
     end_dt = datetime.fromisoformat(end.replace("Z", "+00:00"))
     try:
-        default_start = end_dt - timedelta(days=7)
-        start = logs.utc(start) or default_start.isoformat(timespec="milliseconds").replace(
-            "+00:00", "Z"
-        )
+        if start is None:
+            default_start = end_dt - timedelta(days=7)
+            start = default_start.isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        else:
+            start = logs.utc(start)
         start_dt = datetime.fromisoformat(start.replace("Z", "+00:00"))
     except (ValueError, OverflowError) as error:
         raise AuthError(422, "TIME_RANGE_INVALID") from error
@@ -59,7 +60,7 @@ def security_report(db, window):
         "total_events": sum(severity.values()),
         "severity": severity,
         "review_status": _counts(db, "security_events", "review_status", EventStatus, window),
-        "decisions": decision_report(db, window)["decisions"],
+        "decisions": _counts(db, "tool_calls", "decision", Decision, window),
     }
 
 
@@ -74,7 +75,9 @@ def performance_report(db, window):
     p95 = None
     if count:
         p95 = db.execute(
-            "SELECT processing_ms FROM tool_calls" + where + " ORDER BY processing_ms LIMIT 1 OFFSET ?",
+            "SELECT processing_ms FROM tool_calls"
+            + where
+            + " ORDER BY processing_ms LIMIT 1 OFFSET ?",
             (*args, ceil(count * 0.95) - 1),
         ).fetchone()[0]
     return {
@@ -101,9 +104,8 @@ def entity_report(db, window, kind, offset, limit):
     where, args = logs.filters({}, window["start"], window["end"], "c.created_at")
     # Never group on arbitrary, unregistered names supplied in denied requests.
     where += " AND " + identifier + " IS NOT NULL"
-    total = db.execute(
-        "SELECT count(DISTINCT " + identifier + ")" + source + where, args
-    ).fetchone()[0]
+    count_sql = "SELECT count(DISTINCT " + identifier + ")" + source + where
+    total = db.execute(count_sql, args).fetchone()[0]
     rows = db.execute(
         "SELECT " + fields + ",count(*) AS calls,"
         "sum(c.decision='ALLOW') AS allowed,sum(c.decision='DENY') AS denied,"
@@ -130,8 +132,9 @@ def charts(db, window):
     start = datetime.fromisoformat(window["start"].replace("Z", "+00:00")).date()
     end = datetime.fromisoformat(window["end"].replace("Z", "+00:00"))
     buckets = {}
-    day = start
-    while datetime.combine(day, datetime.min.time(), tzinfo=UTC) < end:
+    last = (end - timedelta(microseconds=1)).date()
+    for index in range((last - start).days + 1):
+        day = start + timedelta(days=index)
         buckets[day.isoformat()] = {
             "date": day.isoformat(),
             "calls": 0,
@@ -141,7 +144,6 @@ def charts(db, window):
             "events": 0,
             "blocked_responses": 0,
         }
-        day += timedelta(days=1)
     args = (window["start"], window["end"])
     for row in db.execute(
         """SELECT substr(created_at,1,10) AS day,count(*) AS calls,
@@ -175,7 +177,9 @@ def overview(db, window):
         ).fetchone()[0],
         "servers": db.execute("SELECT count(*) FROM mcp_servers").fetchone()[0],
         "tools": db.execute("SELECT count(*) FROM tools").fetchone()[0],
-        "active_tools": db.execute("SELECT count(*) FROM tools WHERE status='ACTIVE'").fetchone()[0],
+        "active_tools": db.execute(
+            "SELECT count(*) FROM tools WHERE status='ACTIVE'"
+        ).fetchone()[0],
         "pending_approvals": db.execute(
             "SELECT count(*) FROM approval_requests WHERE status='PENDING' AND expires_at>?",
             (now,),
@@ -196,9 +200,7 @@ def overview(db, window):
 
 def components(db, pool, engine):
     policy = active_policy(db)
-    servers = db.execute(
-        "SELECT id,is_enabled,profile_key FROM mcp_servers ORDER BY id"
-    )
+    servers = db.execute("SELECT id,is_enabled FROM mcp_servers ORDER BY id")
     counts = dict.fromkeys(("CONNECTED", "CONNECTING", "DISCONNECTED", "DISABLED"), 0)
     for server in servers:
         state = pool.state(server["id"]) if server["is_enabled"] else "DISABLED"
