@@ -4,14 +4,18 @@ import json
 import os
 import sys
 from pathlib import Path
+from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.approvals import store as approvals
 from app.authentication.errors import AuthError
+from app.authentication.tokens import timestamp
 from app.discovery import store as discovery
-from app.discovery.definitions import inspect_definition
+from app.database.manager import Database
+from app.discovery.definitions import fingerprint, inspect_definition
+from app.gateway.execution import recover_interrupted
 from app.main import create_app
 from app.policy_engine.opa import OpaEngine, trusted_source
 from app.schemas.discovery import Approve
@@ -260,6 +264,7 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
             {**match, "resource": "F003", "effect": "DENY"},
             {**match, "resource": "F005", "effect": "ALLOW"},
             {**match, "resource": "F006", "effect": "ALLOW"},
+            {**match, "resource": "F007", "effect": "ALLOW"},
         ]
         active = policy(client, h, rules)
         response = operation(client, h, active, "activate")
@@ -340,6 +345,44 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
         assert result["_meta"]["sentinelDecision"] == "DENY"
         assert result["content"][0]["text"] == "POLICY_UNAVAILABLE"
         app.state.opa = engine
+        auth_db.execute(
+            "UPDATE system_settings SET value_json='1' WHERE key='tool_timeout_seconds'"
+        )
+        timed = call("F007")
+        assert timed["_meta"]["sentinelExecutionStatus"] == "UNKNOWN"
+        assert timed["content"][0]["text"] == "EXECUTION_TIMEOUT"
+        status = client.get(f"{PREFIX}/servers/{sid}/status").json()["connection_state"]
+        assert status == "DISCONNECTED"
         assert operation(client, h, active, "deactivate").status_code == 200
         assert rpc("tools/list").json()["result"]["tools"] == []
         assert call("F001")["_meta"]["sentinelDecision"] == "DENY"
+
+
+def test_interrupted_dispatch_is_not_resumed(auth_path, auth_db, target):
+    match, _ = target
+    call_id = str(uuid4())
+    auth_db.execute(
+        """INSERT INTO tool_calls
+        (id,agent_id,rpc_id,tool_name,arguments_hash,decision,
+        execution_status,response_status,created_at,dispatched_at)
+        VALUES (?,?,'1',?,?,'ALLOW','DISPATCHED','NOT_RECEIVED',?,?)""",
+        (
+            call_id,
+            match["agent_id"],
+            match["tool_name"],
+            fingerprint({"record_id": 1}),
+            timestamp(),
+            timestamp(),
+        ),
+    )
+    recover_interrupted(Database(auth_path))
+    recover_interrupted(Database(auth_path))
+    row = auth_db.execute(
+        "SELECT execution_status,response_status FROM tool_calls WHERE id=?", (call_id,)
+    ).fetchone()
+    assert tuple(row) == ("UNKNOWN", "ERROR")
+    count = auth_db.execute(
+        "SELECT count(*) FROM security_events WHERE call_id=? AND event_type='EXECUTION_UNKNOWN'",
+        (call_id,),
+    ).fetchone()[0]
+    assert count == 1

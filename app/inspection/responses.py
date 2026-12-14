@@ -34,7 +34,7 @@ def _scan(value, credential, depth=0):
         raise AuthError(422, "RESPONSE_DEPTH_EXCEEDED")
     if isinstance(value, dict):
         for key, child in value.items():
-            if SECRET_KEY.fullmatch(key) and child not in (None, "", False):
+            if SECRET_KEY.fullmatch(key) and child is not None and child != "":
                 raise AuthError(422, "RESPONSE_SENSITIVE_DATA")
             _scan(key, credential, depth + 1)
             _scan(child, credential, depth + 1)
@@ -49,6 +49,8 @@ def _scan(value, credential, depth=0):
 def inspect_response(raw, schema, max_bytes, credential):
     """Return a fresh allowlisted result, never forward upstream metadata."""
     try:
+        if not isinstance(raw, dict):
+            raise AuthError(422, "RESPONSE_INVALID")
         _scan(raw, credential)
         encoded = canonical_json(raw)
         if len(encoded.encode("utf-8")) > max_bytes:
