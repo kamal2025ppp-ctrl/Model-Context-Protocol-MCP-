@@ -52,8 +52,13 @@ def _definition_view(row) -> dict:
     raw_binding = result.pop("resource_binding_json")
     result["definition"] = document
     result["resource_binding"] = json.loads(raw_binding) if raw_binding else None
-    result["integrity_valid"] = fingerprint(document) == result["definition_hash"]
-    result["indicators"] = inspect_definition(document).indicators
+    try:
+        inspected = inspect_definition(document)
+        result["integrity_valid"] = inspected.digest == result["definition_hash"]
+        result["indicators"] = inspected.indicators
+    except AuthError:
+        result["integrity_valid"] = False
+        result["indicators"] = ["STORED_DEFINITION_INVALID"]
     return result
 
 
@@ -274,6 +279,12 @@ def review(db, actor, definition_id, body, approve):
 def set_status(db, actor, tool_id, status):
     get_tool(db, tool_id)
     _invalidate_reviews(db, tool_id)
+    latest = _latest(db, tool_id)
+    if latest is not None and latest["review_status"] == "REJECTED":
+        db.execute(
+            "UPDATE tool_definitions SET review_status='SUPERSEDED' WHERE id=?",
+            (latest["id"],),
+        )
     db.execute("UPDATE tools SET status=? WHERE id=?", (status, tool_id))
     _audit(db, actor, "TOOL_STATUS_CHANGED", f"tool:{tool_id}", "SUCCESS", {"status": status})
     return get_tool(db, tool_id)

@@ -51,9 +51,11 @@ async def _discover_locked(request: Request, server_id: int, permission: str) ->
         else:
             reason = "DISCOVERY_PROTOCOL_ERROR"
         # A partial or invalid catalog must never preserve stale approvals.
-        with request.app.state.auth.database.session(write=True) as db:
-            store.fail_discovery(db, actor_id, server_id, reason)
-        await pool.disconnect(server_id)
+        try:
+            with request.app.state.auth.database.session(write=True) as db:
+                store.fail_discovery(db, actor_id, server_id, reason)
+        finally:
+            await pool.disconnect(server_id)
         if isinstance(error, (AuthError, asyncio.CancelledError)):
             raise
         if isinstance(error, TimeoutError):
