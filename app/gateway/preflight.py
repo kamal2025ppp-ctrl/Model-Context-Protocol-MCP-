@@ -31,7 +31,11 @@ def _check(row, arguments):
     if row["status"] != "ACTIVE" or not row["is_enabled"] or row["definition_id"] is None:
         raise AuthError(403, "TOOL_NOT_AVAILABLE")
     document = json.loads(row["definition_json"])
-    if inspect_definition(document).digest != row["definition_hash"]:
+    try:
+        digest = inspect_definition(document).digest
+    except AuthError as error:
+        raise AuthError(403, "DEFINITION_CHANGED") from error
+    if digest != row["definition_hash"]:
         raise AuthError(403, "DEFINITION_CHANGED")
     return validate_arguments(document, row["resource_binding_json"], arguments)
 
@@ -88,6 +92,7 @@ async def admit(request, rpc_id, name, arguments, session_id):
                 reason = "POLICY_UNAVAILABLE"
             except AuthError as error:
                 reason = error.code
+        stored_mismatch = reason == "DEFINITION_CHANGED"
         if reason == "POLICY_UNAVAILABLE":
             server_id = row["server_id"]
             if pool.state(server_id) != "CONNECTED" or row["profile_key"] not in pool.profiles:
@@ -114,6 +119,8 @@ async def admit(request, rpc_id, name, arguments, session_id):
                 session_id, agent["id"], authorization.partition(" ")[2]
             )
             current = _candidate(db, name)
+            if stored_mismatch:
+                store.fail_discovery(db, None, row["server_id"], reason)
             if reason == "POLICY_UNAVAILABLE":
                 try:
                     _check(current, arguments)

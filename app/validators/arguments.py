@@ -37,6 +37,8 @@ def validate_arguments(document: dict, binding_json: str | None, arguments: dict
     for node in walk(schema):
         if isinstance(node, dict) and UNSUPPORTED.intersection(node):
             raise AuthError(422, "SCHEMA_COMPLEXITY_UNSUPPORTED")
+    if set(arguments) - set(schema.get("properties", {})):
+        raise AuthError(422, "INVALID_SCHEMA")
     try:
         Draft202012Validator(schema).validate(arguments)
     except (ValidationError, ValueError, RecursionError) as error:
@@ -45,6 +47,8 @@ def validate_arguments(document: dict, binding_json: str | None, arguments: dict
         binding = ResourceBinding.model_validate(json.loads(binding_json or "null"))
     except (ValueError, TypeError) as error:
         raise AuthError(422, "RESOURCE_BINDING_INVALID") from error
+    if binding.resource_argument not in schema.get("required", []):
+        raise AuthError(422, "RESOURCE_BINDING_INVALID")
     value = arguments.get(binding.resource_argument)
     if type(value) not in (str, int) or not RESOURCE.fullmatch(str(value)):
         raise AuthError(422, "RESOURCE_INVALID")

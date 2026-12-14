@@ -26,6 +26,8 @@ def test_resource_binding_and_validation():
         validate_arguments(document(), BINDING, {"record_id": "1"})
     with pytest.raises(AuthError, match="INVALID_SCHEMA"):
         validate_arguments(document(), BINDING, {})
+    with pytest.raises(AuthError, match="INVALID_SCHEMA"):
+        validate_arguments(document(), BINDING, {"record_id": 1, "extra": True})
     with pytest.raises(AuthError, match="RESOURCE_BINDING_INVALID"):
         validate_arguments(document(), None, {"record_id": 1})
 

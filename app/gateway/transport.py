@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse, Response
 from mcp.types import InitializeResult, ServerCapabilities
 
 from app.authentication.errors import AuthError
+from app.discovery.definitions import NAME
 from app.gateway.messages import MAX_BYTES, RpcError, decode, error_response, result
 from app.gateway.preflight import admit
 from app.mcp_adapter.stdio_pool import PROTOCOL
@@ -46,7 +47,8 @@ async def post(request: Request):
     if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
         raise AuthError(415, "CONTENT_TYPE_INVALID")
     accept = request.headers.get("accept", "")
-    if "application/json" not in accept or "text/event-stream" not in accept:
+    media_types = {value.split(";")[0].strip().lower() for value in accept.split(",")}
+    if not {"application/json", "text/event-stream"} <= media_types:
         raise AuthError(406, "ACCEPT_INVALID")
     try:
         message = decode(await _read(request))
@@ -95,7 +97,7 @@ async def post(request: Request):
             arguments = params.get("arguments", {})
             if (
                 not isinstance(name, str)
-                or not 1 <= len(name) <= 128
+                or not NAME.fullmatch(name)
                 or not isinstance(arguments, dict)
                 or set(params) - {"name", "arguments", "_meta"}
             ):

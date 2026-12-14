@@ -34,7 +34,8 @@ def _depth(value, depth=0):
     if depth > MAX_DEPTH:
         raise ValueError("JSON depth exceeded")
     if isinstance(value, dict):
-        for child in value.values():
+        for key, child in value.items():
+            key.encode("utf-8")
             _depth(child, depth + 1)
     elif isinstance(value, list):
         for child in value:
@@ -49,9 +50,7 @@ def decode(body: bytes) -> dict:
     if len(body) > MAX_BYTES:
         raise AuthError(413, "REQUEST_TOO_LARGE")
     try:
-        value = json.loads(
-            body.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_constant
-        )
+        value = json.loads(body.decode("utf-8"), object_pairs_hook=_pairs, parse_constant=_constant)
         _depth(value)
     except (ValueError, RecursionError, UnicodeError) as error:
         raise RpcError(-32700, "Invalid JSON") from error
