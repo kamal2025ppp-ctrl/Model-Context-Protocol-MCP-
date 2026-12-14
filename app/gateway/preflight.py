@@ -1,0 +1,126 @@
+"""Fail-closed call admission. No tool dispatch is implemented in this milestone."""
+
+import asyncio
+import json
+from time import perf_counter
+from uuid import uuid4
+
+from app.authentication.errors import AuthError
+from app.authentication.tokens import timestamp
+from app.discovery import store
+from app.discovery.catalog import read_catalog
+from app.discovery.definitions import canonical_json, fingerprint, inspect_definition
+from app.services.agents import require_agent
+from app.validators.arguments import validate_arguments
+
+
+def _candidate(db, name):
+    return db.execute(
+        """SELECT t.id AS tool_id,t.name,t.status,t.server_id,s.is_enabled,s.profile_key,
+        d.id AS definition_id,d.definition_hash,d.definition_json,d.resource_binding_json
+        FROM tools t JOIN mcp_servers s ON s.id=t.server_id
+        LEFT JOIN tool_definitions d ON d.tool_id=t.id AND d.review_status='APPROVED'
+        WHERE t.public_name=?""",
+        (name,),
+    ).fetchone()
+
+
+def _check(row, arguments):
+    if row is None:
+        raise AuthError(403, "TOOL_NOT_AVAILABLE")
+    if row["status"] != "ACTIVE" or not row["is_enabled"] or row["definition_id"] is None:
+        raise AuthError(403, "TOOL_NOT_AVAILABLE")
+    document = json.loads(row["definition_json"])
+    if inspect_definition(document).digest != row["definition_hash"]:
+        raise AuthError(403, "DEFINITION_CHANGED")
+    return validate_arguments(document, row["resource_binding_json"], arguments)
+
+
+def _record(db, agent_id, rpc_id, name, arguments, row, action, resource, reason, started):
+    call_id = str(uuid4())
+    definition_id = row["definition_id"] if row is not None else None
+    now = timestamp()
+    db.execute(
+        """INSERT INTO tool_calls
+        (id,agent_id,rpc_id,tool_name,definition_id,arguments_hash,resource_key,action,
+        decision,reason_code,execution_status,response_status,created_at,finished_at,processing_ms)
+        VALUES (?,?,?,?,?,?,?,?,'DENY',?,'NOT_SENT','ERROR',?,?,?)""",
+        (
+            call_id,
+            agent_id,
+            canonical_json(rpc_id),
+            name,
+            definition_id,
+            fingerprint(arguments),
+            fingerprint(resource) if resource is not None else None,
+            action,
+            reason,
+            now,
+            now,
+            (perf_counter() - started) * 1000,
+        ),
+    )
+    db.execute(
+        """INSERT INTO audit_logs
+        (agent_id,call_id,event_code,object_ref,outcome,details_json,created_at)
+        VALUES (?,?,'TOOL_CALL',?,'DENY',?,?)""",
+        (agent_id, call_id, f"call:{call_id}", canonical_json({"reason": reason}), now),
+    )
+    return {"call_id": call_id, "reason": reason}
+
+
+async def admit(request, rpc_id, name, arguments, session_id):
+    """Inspect live metadata, then recheck identity and state before recording denial."""
+    database = request.app.state.auth.database
+    pool = request.app.state.stdio_pool
+    authorization = request.headers.get("authorization")
+    started = perf_counter()
+    async with pool.lock:
+        with database.session() as db:
+            agent = require_agent(db, authorization)
+            request.app.state.mcp_sessions.require(
+                session_id, agent["id"], authorization.partition(" ")[2]
+            )
+            row = _candidate(db, name)
+            action = resource = None
+            try:
+                action, resource = _check(row, arguments)
+                reason = "POLICY_UNAVAILABLE"
+            except AuthError as error:
+                reason = error.code
+        if reason == "POLICY_UNAVAILABLE":
+            server_id = row["server_id"]
+            if pool.state(server_id) != "CONNECTED" or row["profile_key"] not in pool.profiles:
+                reason = "SERVER_NOT_CONNECTED"
+            else:
+                try:
+                    session = pool.connections[server_id].ready.result()
+                    items = await asyncio.wait_for(read_catalog(session), 10)
+                    live = next((item for item in items if item.name == row["name"]), None)
+                    if live is None or live.digest != row["definition_hash"]:
+                        reason = "DEFINITION_CHANGED"
+                    with database.session(write=True) as db:
+                        store.synchronize(db, None, server_id, items)
+                except Exception:
+                    reason = "DISCOVERY_FAILED"
+                    try:
+                        with database.session(write=True) as db:
+                            store.fail_discovery(db, None, server_id, reason)
+                    finally:
+                        await pool.disconnect(server_id)
+        with database.session(write=True) as db:
+            agent = require_agent(db, authorization)
+            request.app.state.mcp_sessions.require(
+                session_id, agent["id"], authorization.partition(" ")[2]
+            )
+            current = _candidate(db, name)
+            if reason == "POLICY_UNAVAILABLE":
+                try:
+                    _check(current, arguments)
+                    if current["definition_id"] != row["definition_id"]:
+                        reason = "DEFINITION_CHANGED"
+                except AuthError as error:
+                    reason = error.code
+            return _record(
+                db, agent["id"], rpc_id, name, arguments, row, action, resource, reason, started
+            )

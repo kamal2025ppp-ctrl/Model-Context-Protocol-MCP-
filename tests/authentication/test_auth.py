@@ -238,5 +238,5 @@ def test_health_and_openapi(client):
     paths = client.get("/openapi.json").json()["paths"]
     assert PREFIX + "/login" in paths
     assert PREFIX + "/sessions/{session_id}" in paths
-    assert "/mcp" not in paths
-    assert client.get("/mcp").status_code == 404
+    assert "/mcp" in paths
+    assert client.get("/mcp").status_code == 401

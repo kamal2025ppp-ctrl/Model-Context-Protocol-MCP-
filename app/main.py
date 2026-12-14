@@ -23,6 +23,8 @@ from app.authentication.service import AuthService
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
+from app.gateway.sessions import SessionRegistry
+from app.gateway.transport import router as mcp_router
 from app.mcp_adapter.stdio_pool import StdioPool
 from app.middleware.body_limit import BodyLimitMiddleware
 
@@ -60,6 +62,7 @@ def create_app(
     app = FastAPI(title="MCP Sentinel", version="0.1.0", lifespan=lifespan)
     app.state.auth = AuthService(database)
     app.state.stdio_pool = pool
+    app.state.mcp_sessions = SessionRegistry()
     app.state.origin = origin
     app.state.secure_cookies = parsed.scheme == "https"
     app.state.login_limiter = LoginLimiter()
@@ -86,7 +89,7 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "tool_discovery"}
+        return {"status": "online", "milestone": "gateway_preflight"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
@@ -94,6 +97,7 @@ def create_app(
     app.include_router(agents_router, prefix="/api/v1")
     app.include_router(servers_router, prefix="/api/v1")
     app.include_router(discovery_router, prefix="/api/v1")
+    app.include_router(mcp_router)
     return app
 
 

@@ -248,4 +248,4 @@ def test_real_mcp_discovery_and_review_permissions(auth_path, tmp_path):
             tool_url + "/status", headers=headers(client), json={"status": "DISABLED"}
         )
         assert response.status_code == 403
-        assert client.get("/mcp").status_code == 404
+        assert client.get("/mcp").status_code == 401
