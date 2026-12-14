@@ -122,31 +122,25 @@ async def post(request: Request):
                 request.headers.get("mcp-session-id"),
                 approval_id,
             )
-            return JSONResponse(
-                result(
-                    request_id,
-                    {
-                        "isError": True,
-                        "content": [
-                            {
-                                "type": "text",
-                                "text": "EXECUTION_NOT_IMPLEMENTED"
-                                if decision["decision"] == "ALLOW"
-                                else decision["reason"],
-                            }
-                        ],
-                        "_meta": {
-                            "sentinelCallId": decision["call_id"],
-                            "sentinelDecision": decision["decision"],
-                            **(
-                                {"sentinelApprovalId": decision["approval_id"]}
-                                if decision["approval_id"]
-                                else {}
-                            ),
-                        },
-                    },
-                )
-            )
+            payload = decision.get("payload")
+            if payload is None:
+                payload = {
+                    "isError": True,
+                    "content": [
+                        {"type": "text", "text": decision.get("execution_reason", decision["reason"])}
+                    ],
+                }
+            metadata = {
+                "sentinelCallId": decision["call_id"],
+                "sentinelDecision": decision["decision"],
+            }
+            if decision["approval_id"]:
+                metadata["sentinelApprovalId"] = decision["approval_id"]
+            if "execution_status" in decision:
+                metadata["sentinelExecutionStatus"] = decision["execution_status"]
+                metadata["sentinelResponseStatus"] = decision["response_status"]
+            payload["_meta"] = metadata
+            return JSONResponse(result(request_id, payload))
         raise RpcError(-32601, "Method not found", request_id)
     except RpcError as error:
         return JSONResponse(error_response(error))

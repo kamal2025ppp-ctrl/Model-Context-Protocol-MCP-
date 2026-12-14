@@ -1,4 +1,4 @@
-"""Fail-closed call admission. No tool dispatch is implemented in this milestone."""
+"""Fail-closed admission and durable dispatch authorization."""
 
 import asyncio
 import json
@@ -11,6 +11,8 @@ from app.authentication.tokens import timestamp
 from app.discovery import store
 from app.discovery.catalog import read_catalog
 from app.discovery.definitions import canonical_json, fingerprint, inspect_definition
+from app.gateway.execution import execute, mark_dispatch, settings
+from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
 from app.services.agents import require_agent
 from app.validators.arguments import validate_arguments
@@ -99,7 +101,7 @@ def _record(
 
 
 async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
-    """Evaluate policy only after preflight; record decision without dispatching."""
+    """Evaluate policy after preflight and dispatch only after commit."""
     database = request.app.state.auth.database
     pool = request.app.state.stdio_pool
     authorization = request.headers.get("authorization")
@@ -185,6 +187,15 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                         raise AuthError(403, "POLICY_CHANGED")
                 except AuthError as error:
                     decision, reason = "DENY", error.code
+            limits = None
+            if decision in ("ALLOW", "REQUIRE_APPROVAL"):
+                try:
+                    limits = settings(db)
+                    check_output_schema(json.loads(row["definition_json"]).get("outputSchema"))
+                    if pool.state(row["server_id"]) != "CONNECTED":
+                        raise AuthError(503, "SERVER_NOT_CONNECTED")
+                except AuthError as error:
+                    decision, reason = "DENY", error.code
             accepted_id = None
             if decision == "REQUIRE_APPROVAL" and approval_id is not None:
                 try:
@@ -237,4 +248,10 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                         (canonical_json({"reason": error.code}), result["call_id"]),
                     )
                     result.update(decision="DENY", reason=error.code)
-            return result
+            if decision == "ALLOW":
+                mark_dispatch(db, result["call_id"], accepted_id)
+        if decision == "ALLOW":
+            return await execute(
+                request, result, row, arguments, limits, started, policy, session_id
+            )
+        return result

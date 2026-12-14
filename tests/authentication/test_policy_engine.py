@@ -258,6 +258,8 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
             {**match, "resource": "F002", "effect": "REQUIRE_APPROVAL"},
             {**match, "resource": "F003", "effect": "ALLOW"},
             {**match, "resource": "F003", "effect": "DENY"},
+            {**match, "resource": "F005", "effect": "ALLOW"},
+            {**match, "resource": "F006", "effect": "ALLOW"},
         ]
         active = policy(client, h, rules)
         response = operation(client, h, active, "activate")
@@ -303,21 +305,35 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
         ):
             result = call(resource)
             assert result["_meta"]["sentinelDecision"] == expected
-            assert result["isError"]
+            assert result["isError"] == (expected != "ALLOW")
             row = auth_db.execute(
                 "SELECT decision,execution_status,policy_id FROM tool_calls WHERE id=?",
                 (result["_meta"]["sentinelCallId"],),
             ).fetchone()
-            assert tuple(row) == (expected, "NOT_SENT", active["id"])
+            state = "SUCCEEDED" if expected == "ALLOW" else "NOT_SENT"
+            assert tuple(row) == (expected, state, active["id"])
+            if expected == "ALLOW":
+                assert result["structuredContent"] == {"result": resource}
+                assert result["_meta"]["sentinelResponseStatus"] == "RELEASED"
         approval_id = call("F002")["_meta"]["sentinelApprovalId"]
         # The review API is tested separately; here exercise admission through MCP.
         approvals.review(auth_db, owner, approval_id, "Reviewed", "APPROVED")
         assert call("F003", approval_id)["_meta"]["sentinelDecision"] == "DENY"
         approved = call("F002", approval_id)
         assert approved["_meta"]["sentinelDecision"] == "ALLOW"
-        assert approved["content"][0]["text"] == "EXECUTION_NOT_IMPLEMENTED"
+        assert approved["structuredContent"] == {"result": "F002"}
+        assert approved["_meta"]["sentinelExecutionStatus"] == "SUCCEEDED"
         assert call("F002", approval_id)["_meta"]["sentinelDecision"] == "DENY"
         assert approvals.detail(auth_db, approval_id)["status"] == "CONSUMED"
+        blocked = call("F005")
+        assert blocked["isError"]
+        assert blocked["_meta"]["sentinelResponseStatus"] == "BLOCKED"
+        assert blocked["_meta"]["sentinelExecutionStatus"] == "SUCCEEDED"
+        assert "system prompt" not in json.dumps(blocked)
+        failed = call("F006")
+        assert failed["isError"]
+        assert failed["_meta"]["sentinelExecutionStatus"] == "FAILED"
+        assert "Synthetic tool failure" not in json.dumps(failed)
         app.state.opa = UnavailableEngine()
         assert rpc("tools/list").json()["result"]["tools"] == []
         result = call("F001")

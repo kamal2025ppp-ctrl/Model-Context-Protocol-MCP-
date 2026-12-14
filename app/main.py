@@ -25,6 +25,7 @@ from app.authentication.service import AuthService
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
+from app.gateway.execution import recover_interrupted
 from app.gateway.sessions import SessionRegistry
 from app.gateway.transport import router as mcp_router
 from app.mcp_adapter.stdio_pool import StdioPool
@@ -57,6 +58,7 @@ def create_app(
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         initialize(database.path)
+        recover_interrupted(database)
         try:
             yield
         finally:
@@ -93,7 +95,7 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "human_approvals"}
+        return {"status": "online", "milestone": "tool_execution"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
