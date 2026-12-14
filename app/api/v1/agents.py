@@ -39,7 +39,9 @@ def detail(agent_id: int, request: Request) -> dict:
 @router.patch("/{agent_id}")
 def update(agent_id: int, body: AgentUpdate, request: Request) -> dict:
     with authorized_session(request, "agents.manage", write=True) as (db, actor):
-        return agents.update_agent(db, actor["user_id"], agent_id, body.model_dump(exclude_unset=True))
+        return agents.update_agent(
+            db, actor["user_id"], agent_id, body.model_dump(exclude_unset=True)
+        )
 
 
 @router.patch("/{agent_id}/status")

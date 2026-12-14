@@ -20,7 +20,9 @@ def get_server(db: sqlite3.Connection, server_id: int) -> dict:
 
 def list_servers(db: sqlite3.Connection, offset: int, limit: int) -> dict:
     total = db.execute("SELECT count(*) FROM mcp_servers").fetchone()[0]
-    ids = db.execute("SELECT id FROM mcp_servers ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset))
+    ids = db.execute(
+        "SELECT id FROM mcp_servers ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset)
+    )
     return {
         "items": [get_server(db, row[0]) for row in ids],
         "total": total,

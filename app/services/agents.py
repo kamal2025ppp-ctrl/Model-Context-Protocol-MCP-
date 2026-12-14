@@ -137,7 +137,9 @@ def require_agent(db: sqlite3.Connection, authorization: str | None) -> dict:
     scheme, _, credential = (authorization or "").partition(" ")
     digest = token_hash(credential) if scheme.lower() == "bearer" else None
     sql = (
-        "SELECT " + PUBLIC + JOIN
+        "SELECT "
+        + PUBLIC
+        + JOIN
         + " WHERE a.token_hash=? AND a.expires_at>? AND a.is_active=1 AND u.is_active=1"
     )
     row = db.execute(sql, (digest, timestamp())).fetchone()
@@ -148,7 +150,9 @@ def require_agent(db: sqlite3.Connection, authorization: str | None) -> dict:
 
 def activity(db: sqlite3.Connection, agent_id: int, offset: int, limit: int) -> dict:
     get_agent(db, agent_id)
-    total = db.execute("SELECT count(*) FROM tool_calls WHERE agent_id=?", (agent_id,)).fetchone()[0]
+    total = db.execute("SELECT count(*) FROM tool_calls WHERE agent_id=?", (agent_id,)).fetchone()[
+        0
+    ]
     rows = db.execute(
         """SELECT id,tool_name,decision,reason_code,execution_status,response_status,created_at
         FROM tool_calls WHERE agent_id=? ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?""",
