@@ -1,0 +1,50 @@
+name: Backend CI
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  python:
+    name: Python 3.12 (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+      - name: Verify dependencies
+        run: python -m pip check
+      - name: Record resolved versions
+        run: python -m pip freeze
+      - name: Lint
+        run: python -m ruff check app tests
+      - name: Format
+        run: python -m ruff format --check app tests
+      - name: Compile
+        run: python -m compileall -q app tests
+      - name: Run tests
+        run: python -m pytest -q
+  opa:
+    name: OPA CLI smoke check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: open-policy-agent/setup-opa@v2
+        with:
+          version: '1.23.0'
+      - run: opa version
+      - run: opa eval --fail --format=raw '1 + 1 == 2'

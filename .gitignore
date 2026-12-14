@@ -1,0 +1,41 @@
+# Python / tooling
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+# Local secrets and state
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+/data/*
+!/data/.gitkeep
+/backups/*
+!/backups/.gitkeep
+/logs/*
+!/logs/.gitkeep
+/.tools/
+*.log
+# IDE/OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
