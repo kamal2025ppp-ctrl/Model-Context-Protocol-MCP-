@@ -1,5 +1,7 @@
 """Local Streamable HTTP JSON-response subset of MCP 2025-11-25."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse, Response
 from mcp.types import InitializeResult, ServerCapabilities
@@ -102,8 +104,19 @@ async def post(request: Request):
                 or set(params) - {"name", "arguments", "_meta"}
             ):
                 raise RpcError(-32602, "Invalid tool call", request_id)
+            meta = params.get("_meta", {})
+            if not isinstance(meta, dict):
+                raise RpcError(-32602, "Invalid tool call metadata", request_id)
+            approval_id = meta.get("sentinelApprovalId")
+            if approval_id is not None:
+                try:
+                    if not isinstance(approval_id, str) or str(UUID(approval_id)) != approval_id:
+                        raise ValueError("Invalid approval ID")
+                except ValueError as error:
+                    raise RpcError(-32602, "Invalid approval ID", request_id) from error
             decision = await admit(
-                request, request_id, name, arguments, request.headers.get("mcp-session-id")
+                request, request_id, name, arguments, request.headers.get("mcp-session-id"),
+                approval_id,
             )
             return JSONResponse(
                 result(
@@ -121,6 +134,10 @@ async def post(request: Request):
                         "_meta": {
                             "sentinelCallId": decision["call_id"],
                             "sentinelDecision": decision["decision"],
+                            **(
+                                {"sentinelApprovalId": decision["approval_id"]}
+                                if decision["approval_id"] else {}
+                            ),
                         },
                     },
                 )

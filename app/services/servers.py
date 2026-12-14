@@ -2,6 +2,7 @@
 
 import sqlite3
 
+from app.approvals.store import invalidate_server
 from app.audit.registry import record_registry
 from app.authentication.errors import AuthError
 from app.config.server_profiles import KEY
@@ -62,5 +63,7 @@ def update_server(db, actor: int, server_id: int, changes: dict) -> dict:
     db.execute(
         "UPDATE mcp_servers SET name=?,is_enabled=? WHERE id=?", (name, int(enabled), server_id)
     )
+    if not enabled:
+        invalidate_server(db, server_id)
     record_registry(db, actor, "server", server_id, "SERVER_UPDATED")
     return get_server(db, server_id)

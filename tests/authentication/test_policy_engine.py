@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.approvals import store as approvals
 from app.authentication.errors import AuthError
 from app.discovery import store as discovery
 from app.discovery.definitions import inspect_definition
@@ -288,10 +289,11 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
         assert rpc("notifications/initialized", notification=True).status_code == 202
         assert rpc("tools/list").json()["result"]["tools"][0]["name"] == tool["public_name"]
 
-        def call(resource):
-            return rpc(
-                "tools/call", {"name": tool["public_name"], "arguments": {"value": resource}}
-            ).json()["result"]
+        def call(resource, approval_id=None):
+            params = {"name": tool["public_name"], "arguments": {"value": resource}}
+            if approval_id:
+                params["_meta"] = {"sentinelApprovalId": approval_id}
+            return rpc("tools/call", params).json()["result"]
 
         for resource, expected in (
             ("F001", "ALLOW"),
@@ -307,6 +309,15 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
                 (result["_meta"]["sentinelCallId"],),
             ).fetchone()
             assert tuple(row) == (expected, "NOT_SENT", active["id"])
+        approval_id = call("F002")["_meta"]["sentinelApprovalId"]
+        # The review API is tested separately; here exercise admission through MCP.
+        approvals.review(auth_db, owner, approval_id, "Reviewed", "APPROVED")
+        assert call("F003", approval_id)["_meta"]["sentinelDecision"] == "DENY"
+        approved = call("F002", approval_id)
+        assert approved["_meta"]["sentinelDecision"] == "ALLOW"
+        assert approved["content"][0]["text"] == "EXECUTION_NOT_IMPLEMENTED"
+        assert call("F002", approval_id)["_meta"]["sentinelDecision"] == "DENY"
+        assert approvals.detail(auth_db, approval_id)["status"] == "CONSUMED"
         app.state.opa = UnavailableEngine()
         assert rpc("tools/list").json()["result"]["tools"] == []
         result = call("F001")

@@ -5,6 +5,7 @@ import json
 from time import perf_counter
 from uuid import uuid4
 
+from app.approvals import store as approvals
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
 from app.discovery import store
@@ -54,15 +55,17 @@ def _record(
     started,
     decision,
     policy_id,
+    approval_id=None,
 ):
     call_id = str(uuid4())
     definition_id = row["definition_id"] if row is not None else None
     now = timestamp()
     db.execute(
         """INSERT INTO tool_calls
-        (id,agent_id,rpc_id,tool_name,definition_id,policy_id,arguments_hash,resource_key,action,
+        (id,agent_id,rpc_id,tool_name,definition_id,policy_id,arguments_hash,arguments_safe_json,
+        resource_key,action,
         decision,reason_code,execution_status,response_status,created_at,finished_at,processing_ms)
-        VALUES (?,?,?,?,?,?,?,?,?,?,?,'NOT_SENT','ERROR',?,?,?)""",
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'NOT_SENT','ERROR',?,?,?)""",
         (
             call_id,
             agent_id,
@@ -71,6 +74,7 @@ def _record(
             definition_id,
             policy_id,
             fingerprint(arguments),
+            approvals.safe_summary(arguments, resource) if decision == "REQUIRE_APPROVAL" else None,
             fingerprint(resource) if resource is not None else None,
             action,
             decision,
@@ -86,10 +90,10 @@ def _record(
         VALUES (?,?,'TOOL_CALL',?,?,?,?)""",
         (agent_id, call_id, f"call:{call_id}", decision, canonical_json({"reason": reason}), now),
     )
-    return {"call_id": call_id, "reason": reason, "decision": decision}
+    return {"call_id": call_id, "reason": reason, "decision": decision, "approval_id": approval_id}
 
 
-async def admit(request, rpc_id, name, arguments, session_id):
+async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
     """Evaluate policy only after preflight; record decision without dispatching."""
     database = request.app.state.auth.database
     pool = request.app.state.stdio_pool
@@ -176,7 +180,29 @@ async def admit(request, rpc_id, name, arguments, session_id):
                         raise AuthError(403, "POLICY_CHANGED")
                 except AuthError as error:
                     decision, reason = "DENY", error.code
-            return _record(
+            accepted_id = None
+            if decision == "REQUIRE_APPROVAL" and approval_id is not None:
+                try:
+                    approvals.consume(
+                        db,
+                        approval_id,
+                        {
+                            "agent_id": agent["id"],
+                            "tool_name": name,
+                            "definition_id": row["definition_id"],
+                            "policy_id": policy["id"],
+                            "arguments_hash": fingerprint(arguments),
+                            "resource_key": fingerprint(resource),
+                            "action": action,
+                        },
+                    )
+                    decision, reason = "ALLOW", "APPROVAL_CONSUMED"
+                    accepted_id = approval_id
+                except AuthError as error:
+                    decision, reason = "DENY", error.code
+            elif decision == "ALLOW" and approval_id is not None:
+                decision, reason = "DENY", "APPROVAL_NOT_REQUIRED"
+            result = _record(
                 db,
                 agent["id"],
                 rpc_id,
@@ -189,4 +215,20 @@ async def admit(request, rpc_id, name, arguments, session_id):
                 started,
                 decision,
                 policy["id"] if policy else None,
+                accepted_id,
             )
+            if decision == "REQUIRE_APPROVAL":
+                try:
+                    item = approvals.create(db, result["call_id"], agent["id"])
+                    result["approval_id"] = item["id"]
+                except AuthError as error:
+                    db.execute(
+                        "UPDATE tool_calls SET decision='DENY',reason_code=? WHERE id=?",
+                        (error.code, result["call_id"]),
+                    )
+                    db.execute(
+                        "UPDATE audit_logs SET outcome='DENY',details_json=? WHERE call_id=?",
+                        (canonical_json({"reason": error.code}), result["call_id"]),
+                    )
+                    result.update(decision="DENY", reason=error.code)
+            return result

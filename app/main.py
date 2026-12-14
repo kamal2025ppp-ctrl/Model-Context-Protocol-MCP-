@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1.agents import router as agents_router
+from app.api.v1.approvals import router as approvals_router
 from app.api.v1.auth import router
 from app.api.v1.discovery import router as discovery_router
 from app.api.v1.policies import router as policies_router
@@ -92,7 +93,7 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "policy_engine"}
+        return {"status": "online", "milestone": "human_approvals"}
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
@@ -101,6 +102,7 @@ def create_app(
     app.include_router(servers_router, prefix="/api/v1")
     app.include_router(discovery_router, prefix="/api/v1")
     app.include_router(policies_router, prefix="/api/v1")
+    app.include_router(approvals_router, prefix="/api/v1")
     app.include_router(mcp_router)
     return app
 

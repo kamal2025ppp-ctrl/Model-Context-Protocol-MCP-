@@ -3,6 +3,7 @@
 import json
 import sqlite3
 
+from app.approvals.store import invalidate_agent
 from app.audit.registry import record_registry
 from app.authentication.errors import AuthError
 from app.authentication.tokens import new_token, timestamp, token_hash
@@ -61,6 +62,7 @@ def list_agents(db: sqlite3.Connection, offset: int, limit: int, search: str | N
 
 
 def invalidate(db: sqlite3.Connection, agent_id: int) -> None:
+    invalidate_agent(db, agent_id)
     db.execute(
         "UPDATE agents SET token_hash=?, expires_at=? WHERE id=?",
         (token_hash(new_token()), timestamp(), agent_id),
@@ -115,6 +117,7 @@ def issue(db: sqlite3.Connection, actor: int, agent_id: int) -> dict:
     ttl = json.loads(row[0]) if row else None
     if type(ttl) is not int or not 1 <= ttl <= 86400:
         raise AuthError(503, "AGENT_CONFIGURATION_INVALID")
+    invalidate_agent(db, agent_id)
     token = new_token()
     expiry = timestamp(ttl)
     db.execute(
