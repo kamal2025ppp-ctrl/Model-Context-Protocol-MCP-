@@ -177,9 +177,9 @@ def overview(db, window):
         ).fetchone()[0],
         "servers": db.execute("SELECT count(*) FROM mcp_servers").fetchone()[0],
         "tools": db.execute("SELECT count(*) FROM tools").fetchone()[0],
-        "active_tools": db.execute(
-            "SELECT count(*) FROM tools WHERE status='ACTIVE'"
-        ).fetchone()[0],
+        "active_tools": db.execute("SELECT count(*) FROM tools WHERE status='ACTIVE'").fetchone()[
+            0
+        ],
         "pending_approvals": db.execute(
             "SELECT count(*) FROM approval_requests WHERE status='PENDING' AND expires_at>?",
             (now,),
