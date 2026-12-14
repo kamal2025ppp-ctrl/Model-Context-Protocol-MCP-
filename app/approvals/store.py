@@ -221,4 +221,6 @@ def consume(db, approval_id, context):
 
 def safe_summary(arguments, resource):
     # The resource is the approved identifier, not the full argument payload.
-    return canonical_json({"resource": resource, "argument_count": len(arguments), "redacted": True})
+    return canonical_json(
+        {"resource": resource, "argument_count": len(arguments), "redacted": True}
+    )
