@@ -120,9 +120,11 @@ def test_real_http_sdk_and_parallel_calls(auth_path, auth_db, tmp_path):
                     timeout=20,
                     trust_env=False,
                 ) as http:
-                    async with streamable_http_client(
-                        origin + "/mcp", http_client=http
-                    ) as (reader, writer, _):
+                    async with streamable_http_client(origin + "/mcp", http_client=http) as (
+                        reader,
+                        writer,
+                        _,
+                    ):
                         async with ClientSession(reader, writer) as session:
                             initialized = await session.initialize()
                             assert initialized.protocolVersion == "2025-11-25"
@@ -143,9 +145,7 @@ def test_real_http_sdk_and_parallel_calls(auth_path, auth_db, tmp_path):
                             for _ in range(4):
                                 batch = await asyncio.gather(*(allowed() for _ in range(5)))
                                 samples.extend(batch)
-                            denied = await session.call_tool(
-                                tool["public_name"], {"value": "F002"}
-                            )
+                            denied = await session.call_tool(tool["public_name"], {"value": "F002"})
                             assert denied.isError
                             report = {
                                 "samples": len(samples),
