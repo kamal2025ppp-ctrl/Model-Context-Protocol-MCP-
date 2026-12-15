@@ -15,15 +15,12 @@ fi
 log="$PWD/data/codespaces-demo.log"
 touch "$log"
 chmod 600 "$log"
-# Hold a lock for the whole server lifetime: reopening a Codespace must not
-# start a second writer, reset its database or change the port's visibility.
-if flock -n "$PWD/data/codespaces-demo.lock" true; then
-  args=(--directory data/demo-codespaces --port 8000 --codespaces)
-  if [[ -f data/demo-codespaces/.sentinel-demo.json ]]; then
-    args+=(--resume)
-  fi
-  nohup flock -n "$PWD/data/codespaces-demo.lock" \
-    .venv/bin/python -m app.demo "${args[@]}" >>"$log" 2>&1 </dev/null &
+lock="$PWD/data/codespaces-demo.lock"
+pid=""
+# Recovery and startup happen under the same lock. Preserve incomplete attempts.
+if flock -n "$lock" true; then
+  nohup flock -n "$lock" bash .devcontainer/run-demo.sh >>"$log" 2>&1 </dev/null &
+  pid=$!
 fi
 for _ in $(seq 1 90); do
   if curl --silent --fail http://127.0.0.1:8000/api/v1/health >/dev/null; then
@@ -31,6 +28,10 @@ for _ in $(seq 1 90); do
     echo "For your private demo password: grep 'Demo password:' data/codespaces-demo.log | tail -1"
     echo "Keep port 8000 Private in the Ports tab."
     exit 0
+  fi
+  if [[ -n "$pid" ]] && ! kill -0 "$pid" 2>/dev/null; then
+    echo "Server exited during startup. Inspect data/codespaces-demo.log privately." >&2
+    exit 1
   fi
   sleep 1
 done

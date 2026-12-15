@@ -20,3 +20,5 @@ The Codespace is a development/test environment, not a public production deploym
 2. بعد تجهيز البيئة، افتح تبويب Ports، ثم المنفذ 8000 باستخدام Open in Browser. أبقِ Visibility على Private.
 3. استخرج كلمة المرور من Terminal بالأمر أعلاه. استخدم demo-admin أو أحد حسابات الأدوار الأخرى.
 4. عند العودة إلى Codespace نفسه تبقى قاعدة الاختبار والتعديلات محفوظة.
+
+If a first-time initialization fails, the launcher preserves its incomplete directory as data/demo-codespaces-incomplete-* and creates a fresh isolated demo on the next attempt. Completed demo directories are resumed, not replaced. The Python executable path in a local profile preserves virtual-environment symlinks so the child uses its installed MCP dependencies.

@@ -146,9 +146,6 @@ async def prepare(directory: Path, password: str):
         seed_history(db, clients[:3], indexed, policy["id"], reviewer)
     BackupVault(database.path).create()
     names = {key: item[0]["public_name"] for key, item in indexed.items()}
-    (directory / ".sentinel-demo.json").write_text(
-        json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
-    )
     return database.path, profile_path, credential, names
 
 
@@ -344,6 +341,10 @@ def main():
         app = create_app(path, origin, profiles, demo_mode=True, codespace_demo=args.codespaces)
         exercise_gateway(app, origin, credential, names)
         print("Demo password:", password, flush=True)
+        # Mark the environment complete only after real gateway smoke calls succeed.
+        (path.parent / ".sentinel-demo.json").write_text(
+            json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
+        )
     print("Isolated demo: synthetic historical fixtures + actual gateway calls.", flush=True)
     print("URL:", origin + "/ui/", flush=True)
     print("Database:", path, flush=True)

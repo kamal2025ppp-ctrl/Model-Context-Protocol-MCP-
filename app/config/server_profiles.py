@@ -32,7 +32,9 @@ def load_profiles(path: str | Path | None) -> dict[str, ServerProfile]:
         executable, script = Path(entry["executable"]), Path(entry["script"])
         if not executable.is_absolute() or not script.is_absolute():
             raise ValueError("Profiles require absolute paths")
-        executable = executable.resolve(strict=True)
+        # Validate the target but preserve the invocation path. Resolving a venv's
+        # Python symlink to the base interpreter loses its pyvenv.cfg and packages.
+        executable.resolve(strict=True)
         script = script.resolve(strict=True)
         if not executable.is_file() or not script.is_file() or script.suffix.lower() != ".py":
             raise ValueError("Profile must point to an executable and Python script")
