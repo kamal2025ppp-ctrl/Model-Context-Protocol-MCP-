@@ -145,6 +145,9 @@ async def prepare(directory: Path, password: str):
         seed_history(db, clients[:3], indexed, policy["id"], reviewer)
     BackupVault(database.path).create()
     names = {key: item[0]["public_name"] for key, item in indexed.items()}
+    (directory / ".sentinel-demo.json").write_text(
+        json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
+    )
     return database.path, profile_path, credential, names
 
 
@@ -311,22 +314,38 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True, help="New, unused demo directory")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--resume", action="store_true", help="Reopen an existing isolated demo")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Use an unprivileged TCP port")
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         parser.error("Build frontend first: npm --prefix frontend install, then run build")
-    password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
-    if not 12 <= len(password) <= 128:
-        parser.error("Demo password must contain 12 to 128 characters")
-    path, profiles, credential, names = asyncio.run(prepare(args.directory, password))
     origin = f"http://127.0.0.1:{args.port}"
-    app = create_app(path, origin, profiles, demo_mode=True)
-    exercise_gateway(app, origin, credential, names)
+    if args.resume:
+        directory = args.directory.resolve(strict=True)
+        marker = directory / ".sentinel-demo.json"
+        if not marker.is_file() or json.loads(marker.read_text(encoding="utf-8")) != {
+            "format": "sentinel-demo-v1"
+        }:
+            parser.error("Resume requires a previously initialized isolated demo directory")
+        path = (directory / "sentinel-demo.sqlite3").resolve(strict=True)
+        profiles = (directory / "profiles.json").resolve(strict=True)
+        if path.parent != directory or profiles.parent != directory:
+            parser.error("Invalid demo path")
+        verify_engine(OpaEngine(), trusted_source())
+        print("Resuming existing demo; use the password from its initial setup.", flush=True)
+    else:
+        password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
+        if not 12 <= len(password) <= 128:
+            parser.error("Demo password must contain 12 to 128 characters")
+        path, profiles, credential, names = asyncio.run(prepare(args.directory, password))
+        app = create_app(path, origin, profiles, demo_mode=True)
+        exercise_gateway(app, origin, credential, names)
+        print("Demo password:", password, flush=True)
     print("Isolated demo: synthetic historical fixtures + actual gateway calls.", flush=True)
     print("URL:", origin + "/ui/", flush=True)
+    print("Database:", path, flush=True)
     print("Users:", "demo-admin, " + ", ".join(row[0] for row in ACCOUNTS), flush=True)
-    print("Demo password:", password, flush=True)
     # Use a fresh app/pool for the actual Uvicorn event loop.
     live_app = create_app(path, origin, profiles, demo_mode=True)
     uvicorn.run(live_app, host="127.0.0.1", port=args.port, log_level="warning")
