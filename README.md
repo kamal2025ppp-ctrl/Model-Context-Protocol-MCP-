@@ -31,3 +31,9 @@ Release candidate readiness and remaining boundaries: [docs/release-readiness.md
 ## Live Vue dashboard and isolated demo
 
 See [docs/frontend.md](docs/frontend.md) for the real API-connected dashboard, isolated test database, demo accounts and local startup instructions.
+
+## Run in the browser (GitHub Codespaces)
+
+[Open MCP Sentinel in Codespaces](https://codespaces.new/kamal2025ppp-ctrl/Model-Context-Protocol-MCP-)
+
+See [the private Codespaces demo instructions](docs/codespaces.md). The real FastAPI server, Vue dashboard, OPA, local MCP tools and isolated SQLite database start automatically. Keep the forwarded port private.

@@ -17,3 +17,7 @@ The database contains five demo accounts, four agents, two server registrations,
 For ordinary usage build frontend/dist and start app.main:app as documented, then open /ui/. There is no public hosting configured. The server deliberately only accepts exact local origins. The demo launcher creates a new database by default. Reopen a previously created demo without resetting records using powershell -ExecutionPolicy Bypass -File .\\scripts\\start-demo.ps1 -Resume -Directory data/demo-<your-folder>. Use the original password. The launcher accepts --resume directly as well. The test tool server has temporary in-memory data, not production records.
 
 Limitations: this implementation covers the core API-backed routes and operations, not a pixel-perfect recreation of every mockup state. Technical fields and error codes remain visible. Review UI and browser tests before final acceptance; no external deployment is included.
+
+## Run without downloading
+
+See [GitHub Codespaces instructions](codespaces.md) for the explicit private demo-only mode. Ordinary application startup remains restricted to loopback origins.

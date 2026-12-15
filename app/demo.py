@@ -16,6 +16,7 @@ from app.approvals import store as approvals
 from app.authentication.bootstrap import bootstrap_admin
 from app.authentication.passwords import hash_password
 from app.authentication.tokens import timestamp
+from app.config.codespaces import codespace_origin
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
@@ -314,13 +315,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True, help="New, unused demo directory")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--codespaces", action="store_true", help="Private Codespaces demo")
     parser.add_argument("--resume", action="store_true", help="Reopen an existing isolated demo")
     args = parser.parse_args()
     if not 1024 <= args.port <= 65535:
         parser.error("Use an unprivileged TCP port")
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
         parser.error("Build frontend first: npm --prefix frontend install, then run build")
-    origin = f"http://127.0.0.1:{args.port}"
+    origin = codespace_origin(args.port) if args.codespaces else f"http://127.0.0.1:{args.port}"
     if args.resume:
         directory = args.directory.resolve(strict=True)
         marker = directory / ".sentinel-demo.json"
@@ -339,7 +341,7 @@ def main():
         if not 12 <= len(password) <= 128:
             parser.error("Demo password must contain 12 to 128 characters")
         path, profiles, credential, names = asyncio.run(prepare(args.directory, password))
-        app = create_app(path, origin, profiles, demo_mode=True)
+        app = create_app(path, origin, profiles, demo_mode=True, codespace_demo=args.codespaces)
         exercise_gateway(app, origin, credential, names)
         print("Demo password:", password, flush=True)
     print("Isolated demo: synthetic historical fixtures + actual gateway calls.", flush=True)
@@ -347,7 +349,7 @@ def main():
     print("Database:", path, flush=True)
     print("Users:", "demo-admin, " + ", ".join(row[0] for row in ACCOUNTS), flush=True)
     # Use a fresh app/pool for the actual Uvicorn event loop.
-    live_app = create_app(path, origin, profiles, demo_mode=True)
+    live_app = create_app(path, origin, profiles, demo_mode=True, codespace_demo=args.codespaces)
     uvicorn.run(live_app, host="127.0.0.1", port=args.port, log_level="warning")
 
 

@@ -28,6 +28,7 @@ from app.api.v1.users import router as users_router
 from app.authentication.errors import AuthError
 from app.authentication.rate_limit import LoginLimiter
 from app.authentication.service import AuthService
+from app.config.codespaces import codespace_origin
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
@@ -49,13 +50,16 @@ def create_app(
     profile_path: str | Path | None = None,
     *,
     demo_mode: bool = False,
+    codespace_demo: bool = False,
 ) -> FastAPI:
     path = database_path or os.environ.get("MCP_SENTINEL_DB_PATH", "data/sentinel.sqlite3")
     origin = origin or os.environ.get("MCP_SENTINEL_ORIGIN", "http://127.0.0.1:8000")
     parsed = urlsplit(origin)
+    if codespace_demo and (not demo_mode or origin != codespace_origin()):
+        raise ValueError("Codespaces is restricted to its exact demo origin")
     if (
         parsed.scheme not in {"http", "https"}
-        or parsed.hostname not in {"127.0.0.1", "localhost"}
+        or (not codespace_demo and parsed.hostname not in {"127.0.0.1", "localhost"})
         or parsed.username is not None
         or parsed.password is not None
         or parsed.path
@@ -99,7 +103,11 @@ def create_app(
     app.state.secure_cookies = parsed.scheme == "https"
     app.state.login_limiter = LoginLimiter()
     app.add_middleware(BodyLimitMiddleware)
-    app.add_middleware(TrustedHostMiddleware, allowed_hosts=[parsed.hostname])
+    hosts = [parsed.hostname]
+    if codespace_demo:
+        # The GitHub proxy may preserve the external host or use the loopback host.
+        hosts.extend(["127.0.0.1", "localhost"])
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=hosts)
 
     @app.exception_handler(AuthError)
     async def auth_error(_: Request, error: AuthError):
