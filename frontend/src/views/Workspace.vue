@@ -17,7 +17,6 @@ const tab=ref(tabs.value[0]?.[0]||'overview'),offset=ref(0),limit=ref(25)
 const filters=reactive({}),data=ref(null),record=ref(null),extras=ref({}),loading=ref(false),error=ref(''),toast=ref(''),modal=ref(null),saving=ref(false),modalError=ref(''),ruleDraft=ref([]),settingsDraft=reactive({}),auto=ref(false),period=ref(7),lastUpdate=ref(''),clock=ref(Date.now())
 let controller, timer, tick, debounce, sequence=0, returnFocus
 const dialogRef=ref(null)
-const selectedServer=ref('')
 const loadingText=computed(()=>tr('جار تحميل البيانات من السيرفر…','Loading server data…'))
 const reportSummary=computed(()=>key==='reports'&&!['tools','agents'].includes(tab.value))
 const pageTitle=computed(()=>key==='definition'?tr('تفاصيل التعريف','Definition details'):isNew?tr('إنشاء سياسة','New policy'):title(key))
@@ -38,6 +37,16 @@ const columns=computed(()=>{
 const filterFields=computed(()=>detail||key==='dashboard'||key==='settings'||key==='account'||key==='users'&&tab.value!=='users'||key==='discovery'&&['history','discover'].includes(tab.value)?[]:listConfig[key]?.filters||[])
 const paginated=computed(()=>Array.isArray(data.value?.items))
 const clickable=computed(()=>detail?['sessions','activity','tools','versions'].includes(tab.value):['users','agents','servers','tools','discovery','calls','events','decisions','policies','approvals','audit','reports','account'].includes(key)&&!(key==='users'&&tab.value==='permissions')&&!(key==='discovery'&&tab.value==='history')&&!(key==='account'&&tab.value==='profile')&&!reportSummary.value)
+const related=computed(()=>{
+ const r=record.value;if(!r)return []
+ return [
+  ['calls',r.call_id,'calls.read',tr('الاستدعاء المرتبط','Related call')],
+  ['definition',r.definition_id,'tools.read',tr('التعريف المرتبط','Related definition')],
+  ['policies',r.policy_id,'policy.read',tr('السياسة المرتبطة','Related policy')],
+  ['agents',r.agent_id,'agents.manage',tr('العميل المرتبط','Related agent')],
+  ['servers',r.server_id,'servers.read',tr('الخادم المرتبط','Related server')]
+ ].filter(([k,v,p])=>v&&(can(p)||k==='servers'&&can('servers.manage'))).map(([k,v,p,label])=>({label,to:k==='definition'?'/discovery/definition/'+v:'/'+k+'/'+v}))
+})
 const settingsItems=computed(()=>extras.value.settings?.items?.filter(x=>(settingKeys[tab.value]||[]).includes(x.key))||[])
 const countdown=computed(()=>{if(key!=='approvals'||!record.value?.expires_at)return null;return Math.max(0,Math.ceil((Date.parse(record.value.expires_at)-clock.value)/1000))})
 function windowQuery(){if(period.value==='custom'){if(!filters.start||!filters.end)throw new Error(tr('حدد بداية ونهاية الفترة','Select both period boundaries'));return {start:new Date(filters.start).toISOString(),end:new Date(filters.end).toISOString()}}const end=new Date(),start=new Date(end.getTime()-period.value*86400000);return {start:start.toISOString(),end:end.toISOString()}}
@@ -46,7 +55,7 @@ function switchTab(t){if(saving.value||tab.value===t)return;clearTimeout(debounc
 function changePage(o){offset.value=o;load()}
 function changeLimit(n){limit.value=n;offset.value=0;load()}
 function resetFilters(){for(const k of Object.keys(filters))delete filters[k];offset.value=0;load()}
-watch(filters,()=>{clearTimeout(debounce);debounce=setTimeout(()=>{offset.value=0;load()},350)})
+watch(filters,()=>{clearTimeout(debounce);if(key==='dashboard'&&period.value==='custom'&&(!filters.start||!filters.end))return;debounce=setTimeout(()=>{offset.value=0;load()},350)})
 async function load(){
  const current=++sequence;controller?.abort();controller=new AbortController();const signal=controller.signal
  loading.value=true;error.value='';const get=(path,q)=>api(path,{query:q,signal})
@@ -107,6 +116,7 @@ function openRow(row){
  if(key==='decisions'||detail&&key==='agents'&&tab.value==='activity')target='calls'
  if(key==='reports')target=tab.value
  if(detail&&key==='servers')target='tools'
+ if(detail&&key==='policies'&&tab.value==='versions'){router.push('/policies/'+row.id);return}
  if(detail&&key==='tools'&&tab.value==='versions') {router.push('/discovery/definition/'+row.id);return}
  if(key==='reports'&&!can(target==='agents'?'agents.manage':'tools.read')){showResult(tr('تفاصيل التقرير','Report row'),async()=>row);return}
  router.push('/'+target+'/'+row.id)
@@ -149,7 +159,7 @@ function changeStatus(){
 }
 function issueCredential(){openModal(tr('إصدار اعتماد جديد','Issue credential'),[],{},()=>write('/agents/'+id+'/credentials'),{keep:true,description:tr('سيُبطل الاعتماد القديم. يظهر الاعتماد الجديد مرة واحدة فقط.','Revokes the previous credential. The new credential is shown only once.')})}
 function serverAction(op){openModal(tr('عملية الخادم','Server operation')+' · '+op,[],{},()=>write('/servers/'+id+'/'+op),{keep:true})}
-function serverOpDisabled(op){const r=record.value;return loading.value||!r||op==='disconnect'?loading.value||r?.connection_state!=='CONNECTED':op==='test'?r.connection_state!=='CONNECTED':!r.is_enabled||!r.profile_available||r.connection_state==='CONNECTED'}
+function serverOpDisabled(op){const r=record.value;if(loading.value||!r)return true;if(op==='disconnect'||op==='test')return r.connection_state!=='CONNECTED';return !r.is_enabled||!r.profile_available||r.connection_state==='CONNECTED'}
 function discoverServer(){const connected=(data.value?.items||[]).filter(x=>x.connection_state==='CONNECTED'&&x.is_enabled);if(!connected.length){error.value=tr('لا يوجد خادم متصل في الصفحة الحالية.','No connected server on this page.');return}openModal(tr('اكتشاف أدوات خادم','Discover server tools'),[field('server_id','select',connected.map(x=>({value:x.id,label:x.name+' (#'+x.id+')'})),{numeric:true})],{server_id:connected[0].id},v=>write('/servers/'+v.server_id+'/discover'),{keep:true})}
 function toolStatus(status){confirmAction(status,()=>write('/tools/'+id+'/status',{status},'PATCH'))}
 function reviewDefinition(approve){
@@ -202,7 +212,7 @@ onBeforeUnmount(()=>{controller?.abort();clearInterval(timer);clearInterval(tick
 <div class="page-header"><div><div class="eyebrow">MCP SENTINEL / {{key.toUpperCase()}}</div><h1>{{pageTitle}} <span v-if="detail" class="muted">#{{String(id).length>12?String(id).slice(0,8):id}}</span></h1><p>{{tr('بيانات مباشرة من قاعدة النظام عبر API','Live records from the server API')}} <span v-if="lastUpdate">· {{lastUpdate}}</span></p></div><div class="toolbar"><button v-if="detail||isNew" @click="router.back()"><ArrowLeft :size="15"/>{{tr('رجوع','Back')}}</button><button @click="load" :disabled="loading"><RefreshCw :size="16"/>{{tr('تحديث','Refresh')}}</button><button v-if="!detail&&key==='users'&&tab==='users'" class="primary" @click="addUser"><Plus :size="16"/>{{tr('إضافة مستخدم','New user')}}</button><button v-if="!detail&&key==='agents'" class="primary" @click="addAgent"><Plus :size="16"/>{{tr('إضافة عميل','New agent')}}</button><button v-if="!detail&&key==='servers'&&can('servers.manage')" class="primary" @click="addServer"><Plus :size="16"/>{{tr('تسجيل خادم','New server')}}</button><button v-if="!detail&&key==='policies'&&can('policy.create')" class="primary" @click="router.push('/policies/new')"><Plus :size="16"/>{{tr('إنشاء سياسة','New policy')}}</button><button v-if="!detail&&['audit','reports'].includes(key)&&can('reports.export')" @click="exportData"><Download :size="16"/>{{tr('تصدير','Export')}}</button></div></div>
 <div v-if="toast" class="toast" role="status">{{toast}} <button class="small" @click="toast=''"><X :size="13"/></button></div>
 <div v-if="error" class="alert bad" role="alert">{{error}} <button @click="load">{{tr('إعادة التحميل','Reload')}}</button></div>
-<div v-if="tabs.length" class="tabs"><button v-for="t in tabs" :key="t[0]" :class="{active:tab===t[0]}" @click="switchTab(t[0])">{{tr(t[1],t[2])}}</button></div>
+<div v-if="tabs.length" class="tabs"><button v-for="t in tabs" :key="t[0]" :class="{active:tab===t[0]}" :aria-pressed="tab===t[0]" @click="switchTab(t[0])">{{tr(t[1],t[2])}}</button></div>
 <div v-if="key==='dashboard'" class="panel toolbar"><label>{{tr('الفترة','Period')}}<select v-model="period" @change="period!=='custom'&&load()"><option :value="1">24h</option><option :value="7">7 days</option><option :value="30">30 days</option><option :value="90">90 days</option><option value="custom">{{tr("مخصصة","Custom")}}</option></select></label><template v-if="period==='custom'"><label>{{tr("من","From")}}<input type="datetime-local" v-model="filters.start"></label><label>{{tr("إلى","To")}}<input type="datetime-local" v-model="filters.end"></label></template><label class="check"><input type="checkbox" v-model="auto">{{tr('تحديث تلقائي','Auto refresh')}}</label><button @click="showResult(tr('فحص الجاهزية','Readiness'),()=>api('/health/readiness'))"><ShieldCheck :size="16"/>{{tr('فحص الجاهزية','Readiness check')}}</button></div>
 <div v-if="loading" class="panel empty" aria-live="polite">{{loadingText}}</div>
 <div v-if="metricItems.length" class="metrics"><div class="metric" v-for="m in metricItems" :key="m[0]"><span>{{m[0]}}</span><strong :class="m[2]">{{format(m[1])}}</strong></div></div>
@@ -233,6 +243,7 @@ onBeforeUnmount(()=>{controller?.abort();clearInterval(timer);clearInterval(tick
   <template v-if="key==='policies'"><button v-if="record.status==='DRAFT'&&can('policy.create')" @click="editPolicy">{{tr('تعديل القواعد','Edit rules')}}</button><template v-if="can('policy.test')"><button @click="policyOp('validate')">{{tr('تحقق','Validate')}}</button><button @click="policyTest">{{tr('اختبار قرار','Test decision')}}</button></template><template v-if="can('policy.activate')"><button v-if="record.status==='DRAFT'" class="primary" @click="policyOp('activate')">{{tr('تفعيل','Activate')}}</button><button v-if="record.status==='ACTIVE'" class="danger" @click="policyOp('deactivate')">{{tr('إلغاء التفعيل','Deactivate')}}</button><button v-if="record.status==='RETIRED'" @click="policyOp('rollback')">{{tr('استرجاع','Rollback')}}</button></template></template>
   <template v-if="key==='approvals'"><span class="muted">{{tr('الوقت المتبقي','Remaining')}}: {{countdown}}s</span><template v-if="can('approvals.review')&&countdown>0"><template v-if="record.status==='PENDING'"><button class="primary" @click="approvalReview('approve')">{{tr('موافقة','Approve')}}</button><button class="danger" @click="approvalReview('reject')">{{tr('رفض','Reject')}}</button></template><button v-if="record.status==='APPROVED'" @click="approvalReview('revoke')">{{tr('سحب الموافقة','Revoke')}}</button></template></template>
  </div>
+ <div v-if="detail&&related.length" class="panel actions"><RouterLink v-for="r in related" :key="r.to" :to="r.to">{{r.label}} ↗</RouterLink></div>
  <div v-if="key==='account'&&tab==='profile'" class="panel"><button @click="passwordChange">{{tr('تغيير كلمة المرور','Change password')}}</button></div>
  <section v-if="key==='discovery'&&tab==='discover'" class="panel"><button v-if="can('tools.discover')" class="primary" @click="discoverServer">{{tr('بدء الاكتشاف','Start discovery')}}</button><p class="muted">{{tr('اختر معرف خادم متصل.','Use the ID of a connected server.')}}</p></section>
  <section v-if="filterFields.length" class="panel"><div class="filters"><FieldInput v-for="f in filterFields" :key="f.key" :field="f" v-model="filters[f.key]" optional/><button @click="resetFilters">{{tr('إعادة ضبط','Reset')}}</button></div></section>
