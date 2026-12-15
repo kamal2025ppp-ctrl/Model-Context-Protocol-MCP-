@@ -1,0 +1,6 @@
+<script setup>
+import { label,tr } from '../i18n'
+const props=defineProps({field:Object,modelValue:[String,Number,Boolean],optional:Boolean})
+const emit=defineEmits(['update:modelValue'])
+function update(event){const f=props.field;const el=event.target;emit('update:modelValue',f.type==='checkbox'?el.checked:f.type==='number'?(el.value===''?'':Number(el.value)):el.value)}
+</script><template><label v-if="field.type==='checkbox'" class="check"><input type="checkbox" :checked="modelValue" @change="update">{{field.label||label(field.key)}}</label><label v-else>{{field.label||label(field.key)}}<select v-if="field.type==='select'" :value="modelValue??''" @change="update" :required="!optional"><option value="">{{optional?tr('الكل','All'):tr('اختر','Select')}}</option><option v-for="o in field.options" :key="o" :value="o">{{o}}</option></select><textarea v-else-if="field.type==='textarea'" :value="modelValue??''" @input="update" :required="!optional" :maxlength="field.maxlength||500" rows="3"></textarea><input v-else :type="field.type||'text'" :value="modelValue??''" @input="update" :required="!optional" :min="field.type==='number'?(field.min??1):undefined" :max="field.max" :minlength="field.minlength" :maxlength="field.maxlength" :pattern="field.pattern" :autocomplete="field.type==='password'?'new-password':'off'"></label></template>

@@ -1,0 +1,39 @@
+<script setup>
+import { ref, watch, computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import * as icons from 'lucide-vue-next'
+import { session, can, logout } from './api'
+import { modules, title } from './routes'
+import { tr, lang, theme } from './i18n'
+const route=useRoute(), router=useRouter(), collapsed=ref(false), mobile=ref(false), error=ref('')
+const nav=computed(()=>modules.filter(x=>can(...x.permissions)))
+watch(()=>session.user, v=>{if(!v && route.path!=='/login')router.replace('/login')})
+watch(()=>route.fullPath,()=>{mobile.value=false;error.value=''})
+async function signOut(){try{await logout();router.replace('/login')}catch(e){error.value=e.message}}
+</script>
+<template>
+ <RouterView v-if="route.path==='/login' || !session.user"/>
+ <div v-else class="shell" :class="{collapsed}">
+  <button v-if="mobile" class="mobile-overlay" @click="mobile=false" aria-label="Close menu"></button>
+  <aside class="sidebar" :class="{mobile}">
+   <div class="brand"><div class="logo"><icons.ShieldCheck :size="28"/></div><div class="brand-text"><strong>MCP Sentinel</strong><small>ZERO TRUST GATEWAY</small></div></div>
+   <div class="nav-caption">{{tr('مساحة العمل','WORKSPACE')}}</div>
+   <nav><RouterLink v-for="m in nav" :key="m.key" :to="'/'+m.key" :class="{selected:route.path.startsWith('/'+m.key)}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
+   <div class="sidebar-foot"><icons.Shield :size="16"/><span>Local security workspace</span></div>
+  </aside>
+  <div class="main">
+   <header class="topbar">
+    <button class="icon-button menu-toggle" @click="mobile=!mobile;collapsed=!collapsed" :aria-label="tr('القائمة','Menu')"><icons.Menu/></button>
+    <div class="breadcrumb">MCP Sentinel <span>/</span> {{title(route.meta.key || '')}}</div>
+    <div class="top-actions">
+     <button @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
+     <button class="icon-button" @click="theme=theme==='dark'?'light':'dark'" :aria-label="tr('المظهر','Theme')"><component :is="theme==='dark'?icons.Sun:icons.Moon" :size="18"/></button>
+     <RouterLink class="account-link" to="/account"><span class="avatar">{{session.user.display_name?.slice(0,1)}}</span><span><b>{{session.user.display_name}}</b><small>{{session.user.role}}</small></span></RouterLink>
+     <button class="icon-button" @click="signOut" :aria-label="tr('تسجيل الخروج','Sign out')"><icons.LogOut :size="18"/></button>
+    </div>
+   </header>
+   <main class="content"><div v-if="error" class="alert bad">{{error}}</div><RouterView :key="route.fullPath"/></main>
+   <footer> MCP Sentinel · {{tr('واجهة مرتبطة بخدمات FastAPI','FastAPI-connected dashboard')}} </footer>
+  </div>
+ </div>
+</template>

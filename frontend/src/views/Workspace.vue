@@ -1,0 +1,236 @@
+<script setup>
+import { ref, reactive, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { RefreshCw, Plus, ArrowLeft, Download, ShieldCheck, X, Save, Activity } from 'lucide-vue-next'
+import { api, session, can } from '../api'
+import { title } from '../routes'
+import { tr,label,format,lang,theme } from '../i18n'
+import DataTable from '../components/DataTable.vue'
+import Details from '../components/Details.vue'
+import FieldInput from '../components/FieldInput.vue'
+import ChartPanel from '../components/ChartPanel.vue'
+import { roles,decisions,field,listConfig,tabNames,detailTabs,settingKeys,settingNames,definitionCols,callCols,eventCols,auditCols,reasonStates } from '../catalog'
+const route=useRoute(),router=useRouter()
+const key=route.meta.key,id=route.params.id,detail=Boolean(id),isNew=key==='policy-new'
+const tabs=computed(()=>detail?(detailTabs[key]||[]):(tabNames[key]||[]))
+const tab=ref(tabs.value[0]?.[0]||'overview'),offset=ref(0),limit=ref(25)
+const filters=reactive({}),data=ref(null),record=ref(null),extras=ref({}),loading=ref(false),error=ref(''),toast=ref(''),modal=ref(null),saving=ref(false),modalError=ref(''),ruleDraft=ref([]),settingsDraft=reactive({}),auto=ref(false),period=ref(7),lastUpdate=ref(''),clock=ref(Date.now())
+let controller, timer, tick, debounce, sequence=0
+const reportSummary=computed(()=>key==='reports'&&!['tools','agents'].includes(tab.value))
+const pageTitle=computed(()=>key==='definition'?tr('تفاصيل التعريف','Definition details'):isNew?tr('إنشاء سياسة','New policy'):title(key))
+const columns=computed(()=>{
+ if(detail){
+  if(tab.value==='sessions')return listConfig.account.cols
+  if(tab.value==='activity')return callCols.filter(x=>!['agent_id','action','processing_ms'].includes(x))
+  if(tab.value==='tools')return listConfig.tools.cols
+  if(tab.value==='versions')return key==='tools'?definitionCols:listConfig.policies.cols
+ }
+ if(key==='users'&&tab.value==='roles')return ['id','code','name']
+ if(key==='users'&&tab.value==='permissions')return ['id','code','description']
+ if(key==='discovery'&&tab.value==='history')return ['id','user_id','object_ref','outcome','details','created_at']
+ if(key==='settings'&&tab.value==='backups')return ['id','size_bytes']
+ return listConfig[key]?.cols||[]
+})
+const filterFields=computed(()=>detail||key==='dashboard'||key==='settings'||key==='account'||key==='users'&&tab.value!=='users'||key==='discovery'&&['history','discover'].includes(tab.value)?[]:listConfig[key]?.filters||[])
+const paginated=computed(()=>Array.isArray(data.value?.items))
+const clickable=computed(()=>detail?['sessions','activity','tools','versions'].includes(tab.value):['users','agents','servers','tools','discovery','calls','events','decisions','policies','approvals','audit','reports','account'].includes(key)&&!(key==='users'&&tab.value==='permissions')&&!(key==='discovery'&&tab.value==='history')&&!(key==='account'&&tab.value==='profile')&&!reportSummary.value)
+const settingsItems=computed(()=>extras.value.settings?.items?.filter(x=>(settingKeys[tab.value]||[]).includes(x.key))||[])
+const countdown=computed(()=>{if(key!=='approvals'||!record.value?.expires_at)return null;return Math.max(0,Math.ceil((Date.parse(record.value.expires_at)-clock.value)/1000))})
+function windowQuery(){const end=new Date(),start=new Date(end.getTime()-period.value*86400000);return {start:start.toISOString(),end:end.toISOString()}}
+function query(){const q={offset:offset.value,limit:limit.value};for(const f of filterFields.value){const v=filters[f.key];if(v!==undefined&&v!=='')q[f.key]=f.type==='datetime-local'?new Date(v).toISOString():v}return q}
+function switchTab(t){tab.value=t;offset.value=0;data.value=null;load()}
+function changePage(o){offset.value=o;load()}
+function resetFilters(){for(const k of Object.keys(filters))delete filters[k];offset.value=0;load()}
+watch(filters,()=>{clearTimeout(debounce);debounce=setTimeout(()=>{offset.value=0;load()},350)})
+async function load(){
+ const current=++sequence;controller?.abort();controller=new AbortController();const signal=controller.signal
+ loading.value=true;error.value='';const get=(path,q)=>api(path,{query:q,signal})
+ try{
+  let d=null,r=record.value,e={}
+  const q=query()
+  if(isNew){if(!ruleDraft.value.length)ruleDraft.value=[blankRule()]}
+  else if(key==='dashboard'){
+   const w=windowQuery()
+   const [overview,charts,activity,status]=await Promise.all([get('/dashboard/overview',w),get('/dashboard/charts',w),get('/dashboard/activity'),get('/dashboard/system-status')])
+   d=overview;e={charts,activity,status}
+  }else if(key==='settings'){
+   e.settings=await get('/settings')
+   if(tab.value==='backups')d=await get('/backups',q)
+   if(tab.value==='retention')e.retention=await get('/maintenance/retention')
+   if(tab.value==='health'){e.status=await get('/dashboard/system-status');e.readiness=await get('/health/readiness')}
+  }else if(key==='account'){
+   if(tab.value==='profile')d=await get('/auth/me')
+   else d=await get('/auth/sessions',q)
+  }else if(detail){
+   const base=key==='definition'?'/definitions/'+id:'/'+key+'/'+id
+   r=await get(base)
+   if(key==='users'&&tab.value==='sessions')d=await get(base+'/sessions',q)
+   else if(key==='agents'&&tab.value==='activity')d=await get(base+'/activity',q)
+   else if(key==='servers'&&tab.value==='tools')d=await get('/tools',{...q,server_id:id})
+   else if(key==='tools'&&tab.value==='versions')d=await get(base+'/definitions',{...q,limit:Math.min(limit.value,20)})
+   else if(key==='tools'&&tab.value==='integrity')d=await get(base+'/integrity')
+   else if(key==='calls'&&tab.value!=='overview')d=await get(base+'/'+tab.value,tab.value==='timeline'?q:undefined)
+   else if(key==='policies'&&tab.value==='versions')d=await get('/policies/versions',q)
+   else if(key==='definition'&&tab.value==='schemas')d={inputSchema:r.definition?.inputSchema,outputSchema:r.definition?.outputSchema,resource_binding:r.resource_binding}
+   else if(key==='definition'&&tab.value==='compare')d=null
+   else if(key==='policies'&&tab.value==='rego')d={rego_source:r.rego_source}
+   else d=r
+  }else if(key==='users'&&tab.value!=='users')d=await get('/'+tab.value)
+  else if(key==='discovery'){
+   if(tab.value==='discover')d=await get('/servers',q)
+   else if(tab.value==='history')d=await get('/discovery/history',q)
+   else d=await get('/tools',{...q,...(tab.value==='pending'?{status:'PENDING'}:{})})
+  }else if(key==='decisions'){[d,e.stats]=await Promise.all([get('/decisions/'+tab.value,q),get('/decisions/statistics',q)])}
+  else if(key==='reports')d=await get('/reports/'+tab.value,q)
+  else if(key==='approvals'||key==='events'){[d,e.stats]=await Promise.all([get('/'+key,q),get('/'+key+'/stats',key==='events'?{start:q.start,end:q.end}:undefined)])}
+  else d=await get('/'+key,q)
+  if(current!==sequence)return
+  data.value=d;record.value=r;extras.value=e;lastUpdate.value=new Date().toLocaleTimeString()
+  if(e.settings){for(const item of e.settings.items)settingsDraft[item.key]=item.value}
+ }catch(e){if(e.name!=='AbortError'&&current===sequence){error.value=e.message;data.value=null}}
+ finally{if(current===sequence)loading.value=false}
+}
+function openRow(row){
+ if(key==='users'&&!detail&&tab.value==='roles'){showResult(tr('صلاحيات الدور','Role permissions'),()=>api('/roles/'+row.id+'/permissions'));return}
+ if((key==='account'&&tab.value==='sessions')||(key==='users'&&detail&&tab.value==='sessions')){confirmAction(tr('إلغاء الجلسة','Revoke session'),()=>api('/auth/sessions/'+row.id,{method:'DELETE'}));return}
+ let target=key
+ if(key==='discovery')target=tab.value==='discover'?'servers':'tools'
+ if(key==='decisions'||detail&&key==='agents'&&tab.value==='activity')target='calls'
+ if(key==='reports')target=tab.value
+ if(detail&&key==='servers')target='tools'
+ if(detail&&key==='tools') {router.push('/discovery/definition/'+row.id);return}
+ if(key==='reports'&&!can(target==='agents'?'agents.manage':'tools.read')){showResult(tr('تفاصيل التقرير','Report row'),async()=>row);return}
+ router.push('/'+target+'/'+row.id)
+}
+function openModal(title,fields,initial,execute,options={}){
+ modalError.value='';modal.value={title,fields,values:{...initial},execute,options,result:null}
+}
+function closeModal(){if(!saving.value){modal.value=null;modalError.value=''}}
+function confirmAction(t,execute,description=tr('سيتم تنفيذ العملية على السيرفر الحقيقي.','This operation changes live server state.')){openModal(t,[],{},execute,{description})}
+async function showResult(t,execute){openModal(t,[],{},execute,{read:true});await submitModal()}
+async function submitModal(){
+ if(saving.value||!modal.value)return;saving.value=true;modalError.value=''
+ try{
+  const m=modal.value
+  if(m.values.password_confirm!==undefined&&m.values.password_confirm!==m.values.password)throw new Error(tr('كلمتا المرور غير متطابقتين','Passwords do not match'))
+  if(m.values.new_password_confirm!==undefined&&m.values.new_password_confirm!==m.values.new_password)throw new Error(tr('كلمتا المرور غير متطابقتين','Passwords do not match'))
+  const {password_confirm,new_password_confirm,...v}=m.values
+  const result=await m.execute(v)
+  if(m.options.read||m.options.keep){m.result=result;m.fields=[];m.values={};m.options.done=true}
+  else {modal.value=null;toast.value=tr('تمت العملية بنجاح','Operation completed');await load()}
+ }catch(e){modalError.value=e.message}finally{saving.value=false}
+}
+const write=(path,body,method='POST')=>api(path,{method,body})
+const nameField=field('name','text',undefined,{maxlength:100})
+const noteField=field('note','textarea',undefined,{maxlength:500})
+function addUser(){openModal(tr('إضافة مستخدم','Create user'),[field('username','text',undefined,{minlength:3,maxlength:64,pattern:'[a-z][a-z0-9_.-]{2,63}'}),field('display_name','text',undefined,{maxlength:100}),field('password','password',undefined,{minlength:12,maxlength:128}),field('password_confirm','password',undefined,{minlength:12,maxlength:128}),field('role','select',roles)],{role:'APPROVER'},v=>write('/users',v))}
+function addAgent(){openModal(tr('إضافة عميل','Create agent'),[nameField,field('owner_id','number')],{owner_id:session.user.id},v=>write('/agents',v))}
+function addServer(){openModal(tr('تسجيل خادم','Register server'),[nameField,field('profile_key','text',undefined,{maxlength:64,pattern:'[a-z][a-z0-9_-]{0,63}'})],{},v=>write('/servers',v))}
+function editRecord(){
+ const r=record.value
+ if(key==='users')openModal(tr('تعديل المستخدم','Edit user'),[field('username'),field('display_name'),field('role','select',roles)],{username:r.username,display_name:r.display_name,role:r.role},v=>write('/users/'+id,v,'PATCH'))
+ if(key==='agents')openModal(tr('تعديل العميل','Edit agent'),[nameField,field('owner_id','number')],{name:r.name,owner_id:r.owner_id},v=>write('/agents/'+id,v,'PATCH'))
+ if(key==='servers')openModal(tr('تعديل الخادم','Edit server'),[nameField],{name:r.name},v=>write('/servers/'+id,v,'PATCH'))
+}
+function changeStatus(){
+ const r=record.value;const flag=key==='servers'?'is_enabled':'is_active'
+ const url='/'+key+'/'+id+(key==='servers'?'':'/status')
+ confirmAction(r[flag]?tr('تعطيل','Disable'):tr('إعادة تفعيل','Enable'),()=>write(url,{[flag]:!r[flag]},'PATCH'),tr('تغيير الحالة قد يبطل الجلسات أو الاعتمادات والموافقات المرتبطة.','This change may revoke associated sessions, credentials or approvals.'))
+}
+function issueCredential(){openModal(tr('إصدار اعتماد جديد','Issue credential'),[],{},()=>write('/agents/'+id+'/credentials'),{keep:true,description:tr('سيُبطل الاعتماد القديم. يظهر الاعتماد الجديد مرة واحدة فقط.','Revokes the previous credential. The new credential is shown only once.')})}
+function serverAction(op){confirmAction(tr('عملية الخادم','Server operation')+' · '+op,()=>write('/servers/'+id+'/'+op))}
+function discoverServer(){openModal(tr('اكتشاف أدوات خادم','Discover server tools'),[field('server_id','number')],{},v=>write('/servers/'+v.server_id+'/discover'),{keep:true})}
+function toolStatus(status){confirmAction(status,()=>write('/tools/'+id+'/status',{status},'PATCH'))}
+function reviewDefinition(approve){
+ const r=record.value, schema=r.definition?.inputSchema||{}
+ const names=(schema.required||[]).filter(k=>['string','integer'].includes(schema.properties?.[k]?.type))
+ const fs=approve?[field('action','select',['read','write']),field('resource_argument','select',names),noteField,field('acknowledge_indicators','checkbox')]:[noteField]
+ openModal(approve?tr('اعتماد التعريف','Approve definition'):tr('رفض التعريف','Reject definition'),fs,{action:'read',resource_argument:names[0]||'',acknowledge_indicators:false},v=>write('/definitions/'+id+'/'+(approve?'approve':'reject'),approve?{expected_hash:r.definition_hash,note:v.note,binding:{action:v.action,resource_argument:v.resource_argument},acknowledge_indicators:v.acknowledge_indicators}:{expected_hash:r.definition_hash,note:v.note}))
+}
+function compareDefinition(){openModal(tr('مقارنة التعريفات','Compare definitions'),[field('other_id','number')],{},v=>api('/definitions/'+id+'/compare',{query:{other_id:v.other_id}}),{keep:true})}
+function eventReview(op){openModal(tr('مراجعة التنبيه','Review alert'),[field('reason','select',reasonStates)],{reason:'CONFIRMED'},v=>write('/events/'+id+'/'+op,v))}
+function approvalReview(op){openModal(tr('مراجعة الموافقة','Review approval')+' · '+op,[noteField],{},v=>write('/approvals/'+id+'/'+op,v))}
+function blankRule(){return {agent_id:'',tool_name:'',definition_hash:'',action:'read',resource:'',effect:'ALLOW'}}
+const ruleFields=[field('agent_id','number'),field('tool_name','text',undefined,{maxlength:128}),field('definition_hash','text',undefined,{pattern:'[0-9a-f]{64}',maxlength:64}),field('action','select',['read','write']),field('resource','text',undefined,{maxlength:128}),field('effect','select',['ALLOW','DENY','REQUIRE_APPROVAL'])]
+function editPolicy(){ruleDraft.value=record.value.rules.map(x=>({...x}));tab.value='edit'}
+async function savePolicy(){
+ saving.value=true;error.value=''
+ try{const body={rules:ruleDraft.value};const res=await write(isNew?'/policies':'/policies/'+id,isNew?body:{...body,expected_hash:record.value.policy_hash},isNew?'POST':'PATCH');if(isNew)router.push('/policies/'+res.id);else{tab.value='overview';toast.value=tr('تم الحفظ','Saved');await load()}}catch(e){error.value=e.message}finally{saving.value=false}
+}
+function policyOp(op){const body={expected_hash:record.value.policy_hash};if(op==='validate')showResult(tr('نتيجة التحقق','Validation result'),()=>write('/policies/'+id+'/validate',body));else confirmAction(op,()=>write('/policies/'+id+'/'+op,body),tr('تغيير السياسة النشطة يبطل الموافقات المفتوحة.','Changing the active policy invalidates outstanding approvals.'))}
+function policyTest(){const first=record.value.rules[0]||blankRule();openModal(tr('اختبار قرار السياسة','Test policy decision'),[...ruleFields.filter(f=>f.key!=='effect'),field('expected','select',['ALLOW','DENY','REQUIRE_APPROVAL'])],{...first,expected:first.effect||'DENY'},v=>{const {expected,effect,...target}=v;return write('/policies/'+id+'/test',{expected_hash:record.value.policy_hash,target,expected})},{keep:true})}
+function passwordChange(){openModal(tr('تغيير كلمة المرور','Change password'),[field('current_password','password'),field('new_password','password',undefined,{minlength:12,maxlength:128}),field('new_password_confirm','password',undefined,{minlength:12,maxlength:128})],{},async v=>{await write('/auth/change-password',v);session.user=null})}
+async function saveSettings(){
+ const values={};for(const item of extras.value.settings.items)if(item.editable&&settingsDraft[item.key]!==item.value)values[item.key]=Number(settingsDraft[item.key])
+ if(!Object.keys(values).length){toast.value=tr('لا توجد تغييرات','No changes');return}
+ confirmAction(tr('حفظ الإعدادات','Save settings'),()=>write('/settings',{expected_revision:extras.value.settings.revision,values},'PATCH'))
+}
+function exportData(){const q=query();delete q.limit;delete q.offset;let exportQuery=key==='audit'?{start:q.start,end:q.end,event_code:q.event_code,call_id:q.call_id}:{start:q.start,end:q.end,kind:tab.value};openModal(tr('تصدير JSON','Export JSON'),[field('limit','number',undefined,{min:1,max:1000})],{limit:1000},v=>api(key==='audit'?'/audit/export':'/reports/export',{query:{...exportQuery,...v},file:true}))}
+async function copyCredential(){try{await navigator.clipboard.writeText(modal.value.result.credential);toast.value=tr('تم النسخ','Copied')}catch{modalError.value=tr('انسخ الاعتماد يدويًا','Copy the credential manually')}}
+const metricItems=computed(()=>{
+ if(key==='dashboard'&&data.value){const d=data.value;return [
+ [tr('إجمالي الاستدعاءات','Total calls'),d.calls.total_calls,'accent'],[tr('المسموحة','Allowed'),d.calls.decisions.ALLOW,'good'],[tr('المرفوضة','Denied'),d.calls.decisions.DENY,'bad'],
+ [tr('الموافقات المعلقة','Pending approvals'),d.inventory.pending_approvals,'warn'],[tr('الأحداث الأمنية','Security events'),d.security.total_events,'warn'],[tr('النتائج المحجوبة','Blocked responses'),d.calls.responses.BLOCKED,'bad'],
+ [tr('الأدوات النشطة','Active tools'),d.inventory.active_tools,'accent'],[tr('الخوادم المتصلة','Connected servers'),extras.value.status?.servers?.CONNECTED,'good'],
+ [tr('متوسط زمن المعالجة ms','Mean processing ms'),d.performance.mean_ms,'accent'],[tr('P95 معالجة ms','P95 processing ms'),d.performance.p95_ms,'accent'],
+ [tr('الاعتمادات الصالحة','Valid credentials'),d.inventory.valid_agent_credentials,'good'],[tr('التنبيهات المفتوحة','Open alerts'),d.inventory.open_events,'warn']]}
+ const stats=extras.value.stats;if(!stats)return []
+ const flat=key==='events'?{...stats.severity,...stats.review_status}:stats
+ return Object.entries(flat).map(([k,v])=>[format(k),v,k==='DENY'||k==='HIGH'?'bad':k==='ALLOW'||k==='APPROVED'?'good':'accent'])
+})
+const colors=['#22c55e','#ef4444','#f59e0b','#64748b','#38bdf8','#8b5cf6']
+function series(label,values,color){return {label,data:values,borderColor:color,backgroundColor:color,tension:.25}}
+function distribution(obj){return [{data:Object.values(obj||{}),backgroundColor:colors,borderWidth:0}]}
+const daily=computed(()=>extras.value.charts?.items||[])
+const reportMetrics=computed(()=>reportSummary.value&&data.value?Object.entries(data.value).filter(([k,v])=>k!=='period'&&typeof v!=='object'||v===null).map(([k,v])=>[label(k),v]):[])
+onMounted(()=>{load();timer=setInterval(()=>{if(auto.value&&!document.hidden&&!loading.value&&!modal.value&&(key==='dashboard'||key==='events'||key==='approvals')&&!detail)load()},15000);tick=setInterval(()=>{clock.value=Date.now()},1000)})
+onBeforeUnmount(()=>{controller?.abort();clearInterval(timer);clearInterval(tick);clearTimeout(debounce)})
+</script>
+<template>
+<div class="page-header"><div><div class="eyebrow">MCP SENTINEL / {{key.toUpperCase()}}</div><h1>{{pageTitle}} <span v-if="detail" class="muted">#{{String(id).length>12?String(id).slice(0,8):id}}</span></h1><p>{{tr('بيانات مباشرة من قاعدة النظام عبر API','Live records from the server API')}} <span v-if="lastUpdate">· {{lastUpdate}}</span></p></div><div class="toolbar"><button v-if="detail||isNew" @click="router.back()"><ArrowLeft :size="15"/>{{tr('رجوع','Back')}}</button><button @click="load" :disabled="loading"><RefreshCw :size="16"/>{{tr('تحديث','Refresh')}}</button><button v-if="!detail&&key==='users'&&tab==='users'" class="primary" @click="addUser"><Plus :size="16"/>{{tr('إضافة مستخدم','New user')}}</button><button v-if="!detail&&key==='agents'" class="primary" @click="addAgent"><Plus :size="16"/>{{tr('إضافة عميل','New agent')}}</button><button v-if="!detail&&key==='servers'&&can('servers.manage')" class="primary" @click="addServer"><Plus :size="16"/>{{tr('تسجيل خادم','New server')}}</button><RouterLink v-if="!detail&&key==='policies'&&can('policy.create')" to="/policies/new"><button class="primary"><Plus :size="16"/>{{tr('إنشاء سياسة','New policy')}}</button></RouterLink><button v-if="!detail&&['audit','reports'].includes(key)&&can('reports.export')" @click="exportData"><Download :size="16"/>{{tr('تصدير','Export')}}</button></div></div>
+<div v-if="toast" class="toast" role="status">{{toast}} <button class="small" @click="toast=''"><X :size="13"/></button></div>
+<div v-if="error" class="alert bad" role="alert">{{error}} <button @click="load">{{tr('إعادة التحميل','Reload')}}</button></div>
+<div v-if="tabs.length" class="tabs"><button v-for="t in tabs" :key="t[0]" :class="{active:tab===t[0]}" @click="switchTab(t[0])">{{tr(t[1],t[2])}}</button></div>
+<div v-if="key==='dashboard'" class="panel toolbar"><label>{{tr('الفترة','Period')}}<select v-model.number="period" @change="load"><option :value="1">24h</option><option :value="7">7 days</option><option :value="30">30 days</option><option :value="90">90 days</option></select></label><label class="check"><input type="checkbox" v-model="auto">{{tr('تحديث تلقائي','Auto refresh')}}</label><button @click="showResult(tr('فحص الجاهزية','Readiness'),()=>api('/health/readiness'))"><ShieldCheck :size="16"/>{{tr('فحص الجاهزية','Readiness check')}}</button></div>
+<div v-if="loading&&!data&&!record&&!isNew" class="panel empty" aria-live="polite">{{tr('جار تحميل البيانات من السيرفر…','Loading server data…')}}</div>
+<div v-if="metricItems.length" class="metrics"><div class="metric" v-for="m in metricItems" :key="m[0]"><span>{{m[0]}}</span><strong :class="m[2]">{{format(m[1])}}</strong></div></div>
+<template v-if="key==='dashboard'&&data">
+ <div class="charts"><ChartPanel :title="tr('نشاط الاستدعاءات','Call activity')" type="line" :labels="daily.map(x=>x.date)" :datasets="[series('Calls',daily.map(x=>x.calls),'#38bdf8'),series('Allowed',daily.map(x=>x.allowed),'#22c55e'),series('Denied',daily.map(x=>x.denied),'#ef4444')]"/><ChartPanel :title="tr('القرارات الأمنية','Security decisions')" type="doughnut" :labels="Object.keys(data.calls.decisions)" :datasets="distribution(data.calls.decisions)"/><ChartPanel :title="tr('الأحداث والنتائج المحجوبة','Events and blocked results')" type="bar" :labels="daily.map(x=>x.date)" :datasets="[series('Events',daily.map(x=>x.events),'#f59e0b'),series('Blocked',daily.map(x=>x.blocked_responses),'#ef4444')]"/><ChartPanel :title="tr('مستويات الخطورة','Event severity')" type="doughnut" :labels="Object.keys(data.security.severity)" :datasets="distribution(data.security.severity)"/></div>
+ <section class="panel"><h3>{{tr('حالة الخدمات','System status')}}</h3><Details :value="extras.status||{}"/></section>
+ <section class="panel" v-for="(part,n) in extras.activity" :key="n"><h3>{{label(n)}}</h3><DataTable :rows="part.items" :columns="n==='calls'?callCols:n==='events'?eventCols:auditCols" clickable @open="r=>router.push('/'+n+'/'+r.id)"/></section>
+</template>
+<template v-else-if="isNew||key==='policies'&&tab==='edit'">
+ <form class="panel" @submit.prevent="savePolicy"><h3>{{tr('قواعد السياسة','Policy rules')}}</h3><p class="muted">{{tr('الحد الأقصى 64 قاعدة، ويُمنع كل ما لم يُسمح به صراحةً.','Up to 64 rules; unmatched requests are denied.')}}</p><div class="rule" v-for="(rule,i) in ruleDraft" :key="i"><FieldInput v-for="f in ruleFields" :key="f.key" :field="f" v-model="rule[f.key]"/><button type="button" class="danger" @click="ruleDraft.splice(i,1)">{{tr('حذف القاعدة','Remove rule')}}</button></div><div class="actions"><button type="button" :disabled="ruleDraft.length>=64" @click="ruleDraft.push(blankRule())"><Plus :size="16"/>{{tr('إضافة قاعدة','Add rule')}}</button><button class="primary" type="submit" :disabled="saving"><Save :size="16"/>{{tr('حفظ المسودة','Save draft')}}</button></div></form>
+</template>
+<template v-else-if="key==='settings'&&extras.settings">
+ <section class="panel" v-if="settingsItems.length"><h3>{{tr('إعدادات السيرفر','Server settings')}}</h3><form @submit.prevent="saveSettings"><label v-for="item in settingsItems" :key="item.key">{{settingNames[item.key]?tr(...settingNames[item.key]):item.key}}<input type="number" :disabled="!item.editable" :min="item.minimum" :max="item.maximum" v-model.number="settingsDraft[item.key]" required><small>{{item.editable?item.minimum+' – '+item.maximum:tr('حد ثابت','Fixed limit')}} · {{tr('الافتراضي','Default')}} {{item.default}}</small></label><div class="actions"><button type="submit" class="primary">{{tr('حفظ','Save')}}</button><button type="button" @click="load">{{tr('إلغاء التغييرات','Discard changes')}}</button></div></form></section>
+ <section v-if="tab==='retention'" class="panel"><h3>{{tr('معاينة التنظيف','Retention preview')}}</h3><Details :value="extras.retention||{}"/><button class="danger" @click="confirmAction(tr('تنفيذ الصيانة','Run retention'),()=>write('/maintenance/retention',{confirm:true}),tr('تُنشأ نسخة احتياطية أولًا ثم تُحذف السجلات المؤهلة فقط.','Creates a backup before removing eligible records.'))">{{tr('تنفيذ الصيانة','Run retention')}}</button></section>
+ <section v-if="tab==='backups'" class="panel"><div class="actions"><button class="primary" @click="confirmAction(tr('إنشاء نسخة احتياطية','Create backup'),()=>write('/backups'))">{{tr('إنشاء نسخة','Create snapshot')}}</button><button class="danger" @click="confirmAction(tr('تدوير النسخ','Rotate backups'),()=>write('/backups/rotate',{confirm:true}))">{{tr('تدوير النسخ','Rotate')}}</button></div><DataTable :rows="data?.items||[]" :columns="columns" :total="data?.total" :offset="offset" :limit="limit" @page="changePage"/><p class="muted">{{tr('الاستعادة تُنفذ خارج السيرفر إلى قاعدة منفصلة باستخدام restore-safe.','Restore offline into a new database using restore-safe.')}}</p></section>
+ <section v-if="tab==='health'" class="panel"><button @click="showResult(tr('سلامة قاعدة البيانات','Database integrity'),()=>api('/maintenance/integrity'))">{{tr('فحص سلامة SQLite','Check SQLite integrity')}}</button><Details :value="extras.status||{}"/><Details :value="extras.readiness||{}"/></section>
+ <section v-if="tab==='appearance'" class="panel"><label>{{tr('اللغة','Language')}}<select v-model="lang"><option value="ar">العربية</option><option value="en">English</option></select></label><label>{{tr('المظهر','Theme')}}<select v-model="theme"><option value="dark">Dark</option><option value="light">Light</option></select></label></section>
+</template>
+<template v-else>
+ <div v-if="detail&&record" class="panel actions">
+  <template v-if="['users','agents','servers'].includes(key)&&can(key==='users'?'users.manage':key==='agents'?'agents.manage':'servers.manage')"><button @click="editRecord">{{tr('تعديل','Edit')}}</button><button class="danger" @click="changeStatus">{{(key==='servers'?record.is_enabled:record.is_active)?tr('تعطيل','Disable'):tr('تفعيل','Enable')}}</button></template>
+  <button v-if="key==='users'&&can('sessions.revoke')" @click="confirmAction(tr('إلغاء كل الجلسات','Revoke all sessions'),()=>write('/users/'+id+'/sessions/revoke'))">{{tr('إلغاء الجلسات','Revoke sessions')}}</button>
+  <template v-if="key==='agents'"><button class="primary" @click="issueCredential">{{tr('إصدار اعتماد','Issue credential')}}</button><button class="danger" @click="confirmAction(tr('إلغاء الاعتماد','Revoke credential'),()=>write('/agents/'+id+'/credentials/revoke'))">{{tr('إلغاء الاعتماد','Revoke credential')}}</button></template>
+  <template v-if="key==='servers'"><button v-for="op in ['connect','disconnect','test']" v-show="can('servers.manage')" :key="op" @click="serverAction(op)">{{op}}</button><button v-if="can('tools.discover')" @click="confirmAction(tr('اكتشاف الأدوات','Discover tools'),()=>write('/servers/'+id+'/discover'))">{{tr('اكتشاف','Discover')}}</button></template>
+  <template v-if="key==='tools'"><button v-if="can('tools.discover')" @click="showResult(tr('نتيجة الفحص','Inspection'),()=>write('/tools/'+id+'/inspect'))">{{tr('فحص الأداة','Inspect')}}</button><template v-if="can('tools.disable')"><button @click="toolStatus('SUSPENDED')">{{tr('تعليق','Suspend')}}</button><button class="danger" @click="toolStatus('DISABLED')">{{tr('تعطيل','Disable')}}</button></template></template>
+  <template v-if="key==='definition'"><button @click="compareDefinition">{{tr('مقارنة إصدار','Compare version')}}</button><template v-if="record.review_status==='PENDING'&&can('tools.review')"><button class="primary" @click="reviewDefinition(true)">{{tr('اعتماد','Approve')}}</button><button class="danger" @click="reviewDefinition(false)">{{tr('رفض','Reject')}}</button></template></template>
+  <template v-if="key==='events'&&can('events.review')"><button v-if="record.review_status==='OPEN'" @click="eventReview('acknowledge')">{{tr('مراجعة','Acknowledge')}}</button><button v-if="record.review_status==='ACKNOWLEDGED'" @click="eventReview('resolve')">{{tr('إغلاق','Resolve')}}</button></template>
+  <template v-if="key==='policies'"><button v-if="record.status==='DRAFT'&&can('policy.create')" @click="editPolicy">{{tr('تعديل القواعد','Edit rules')}}</button><template v-if="can('policy.test')"><button @click="policyOp('validate')">{{tr('تحقق','Validate')}}</button><button @click="policyTest">{{tr('اختبار قرار','Test decision')}}</button></template><template v-if="can('policy.activate')"><button v-if="record.status==='DRAFT'" class="primary" @click="policyOp('activate')">{{tr('تفعيل','Activate')}}</button><button v-if="record.status==='ACTIVE'" class="danger" @click="policyOp('deactivate')">{{tr('إلغاء التفعيل','Deactivate')}}</button><button v-if="record.status==='RETIRED'" @click="policyOp('rollback')">{{tr('استرجاع','Rollback')}}</button></template></template>
+  <template v-if="key==='approvals'"><span class="muted">{{tr('الوقت المتبقي','Remaining')}}: {{countdown}}s</span><template v-if="can('approvals.review')&&countdown>0"><template v-if="record.status==='PENDING'"><button class="primary" @click="approvalReview('approve')">{{tr('موافقة','Approve')}}</button><button class="danger" @click="approvalReview('reject')">{{tr('رفض','Reject')}}</button></template><button v-if="record.status==='APPROVED'" @click="approvalReview('revoke')">{{tr('سحب الموافقة','Revoke')}}</button></template></template>
+ </div>
+ <div v-if="key==='account'&&tab==='profile'" class="panel"><button @click="passwordChange">{{tr('تغيير كلمة المرور','Change password')}}</button></div>
+ <section v-if="key==='discovery'&&tab==='discover'" class="panel"><button v-if="can('tools.discover')" class="primary" @click="discoverServer">{{tr('بدء الاكتشاف','Start discovery')}}</button><p class="muted">{{tr('اختر معرف خادم متصل.','Use the ID of a connected server.')}}</p></section>
+ <section v-if="filterFields.length" class="panel"><div class="filters"><FieldInput v-for="f in filterFields" :key="f.key" :field="f" v-model="filters[f.key]" optional/><button @click="resetFilters">{{tr('إعادة ضبط','Reset')}}</button></div></section>
+ <label v-if="!detail&&['events','approvals'].includes(key)" class="check"><input v-model="auto" type="checkbox">{{tr('تحديث تلقائي كل 15 ثانية','Auto refresh every 15s')}}</label>
+ <div v-if="reportSummary&&data" class="metrics"><div class="metric" v-for="m in reportMetrics" :key="m[0]"><span>{{m[0]}}</span><strong>{{format(m[1])}}</strong></div></div>
+ <div v-if="reportSummary&&data" class="charts"><ChartPanel v-for="(v,k) in Object.fromEntries(Object.entries(data).filter(([k,v])=>k!=='period'&&v&&typeof v==='object'))" :key="k" :title="label(k)" type="doughnut" :labels="Object.keys(v)" :datasets="distribution(v)"/></div>
+ <section v-if="paginated" class="panel"><DataTable :rows="data.items" :columns="key==='discovery'&&tab==='discover'?listConfig.servers.cols:columns" :total="data.total" :offset="offset" :limit="detail&&key==='tools'&&tab==='versions'?Math.min(limit,20):limit" :clickable="clickable" @open="openRow" @page="changePage"/></section>
+ <template v-else-if="detail&&key==='calls'&&tab==='timeline'&&data"><section class="panel"><h3>{{tr('سجلات التدقيق','Audit trail')}}</h3><DataTable :rows="data.audit.items" :columns="auditCols" :total="data.audit.total" :offset="offset" :limit="limit" @page="changePage" clickable @open="r=>router.push('/audit/'+r.id)"/></section><section class="panel"><h3>{{tr('الأحداث','Events')}}</h3><DataTable :rows="data.events.items" :columns="eventCols" :total="data.events.total" :offset="offset" :limit="limit" @page="changePage" clickable @open="r=>router.push('/events/'+r.id)"/></section></template>
+ <section v-else-if="data&&!reportSummary" class="panel"><Details :value="data"/></section>
+ <section v-if="key==='definition'&&tab==='compare'" class="panel"><p>{{tr('اختر معرف تعريف سابق لنفس الأداة لعرض الحقول المتغيرة.','Select a previous definition ID for the same tool.')}}</p><button @click="compareDefinition">{{tr('مقارنة','Compare')}}</button></section>
+</template>
+<Teleport to="body"><div v-if="modal" class="modal-backdrop" @click.self="closeModal"><section class="modal" role="dialog" aria-modal="true"><header><h2>{{modal.title}}</h2><button @click="closeModal" :disabled="saving" aria-label="Close"><X :size="18"/></button></header><p v-if="modal.options.description&&!modal.options.done" class="muted">{{modal.options.description}}</p><form @submit.prevent="submitModal"><FieldInput v-for="f in modal.fields" :key="f.key" :field="f" v-model="modal.values[f.key]"/><div v-if="modalError" class="alert bad">{{modalError}}</div><Details v-if="modal.options.done&&modal.result" :value="modal.result"/><button v-if="modal.result?.credential" type="button" @click="copyCredential">{{tr('نسخ الاعتماد','Copy credential')}}</button><div class="actions"><button type="button" @click="closeModal" :disabled="saving">{{tr('إغلاق','Close')}}</button><button v-if="!modal.options.done" type="submit" class="primary" :disabled="saving">{{saving?tr('جار التنفيذ…','Working…'):tr('تأكيد','Confirm')}}</button></div></form></section></div></Teleport>
+</template>

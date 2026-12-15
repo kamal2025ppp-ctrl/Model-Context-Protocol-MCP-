@@ -9,7 +9,8 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.v1.agents import router as agents_router
@@ -46,6 +47,8 @@ def create_app(
     database_path: str | Path | None = None,
     origin: str | None = None,
     profile_path: str | Path | None = None,
+    *,
+    demo_mode: bool = False,
 ) -> FastAPI:
     path = database_path or os.environ.get("MCP_SENTINEL_DB_PATH", "data/sentinel.sqlite3")
     origin = origin or os.environ.get("MCP_SENTINEL_ORIGIN", "http://127.0.0.1:8000")
@@ -68,6 +71,13 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         initialize(database.path)
         recover_interrupted(database)
+        if demo_mode:
+            with database.session() as db:
+                demo_servers = db.execute(
+                    "SELECT id,profile_key FROM mcp_servers WHERE is_enabled=1"
+                ).fetchall()
+            for item in demo_servers:
+                await pool.connect(item["id"], item["profile_key"])
         watcher = asyncio.create_task(monitor(database, pool))
         try:
             yield
@@ -111,7 +121,10 @@ def create_app(
 
     @app.get("/api/v1/health", tags=["Health"])
     def health():
-        return {"status": "online", "milestone": "backend_validation"}
+        result = {"status": "online", "milestone": "backend_validation"}
+        if demo_mode:
+            result["demo_mode"] = True
+        return result
 
     app.include_router(router, prefix="/api/v1")
     app.include_router(users_router, prefix="/api/v1")
@@ -126,6 +139,14 @@ def create_app(
     app.include_router(maintenance_router, prefix="/api/v1")
     app.include_router(readiness_router, prefix="/api/v1")
     app.include_router(mcp_router)
+    dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
+    if (dist / "index.html").is_file():
+        app.mount("/ui", StaticFiles(directory=dist, html=True), name="dashboard")
+
+        @app.get("/", include_in_schema=False)
+        def dashboard():
+            return RedirectResponse("/ui/")
+
     return app
 
 

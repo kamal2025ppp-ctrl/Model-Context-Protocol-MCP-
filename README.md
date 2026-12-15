@@ -27,3 +27,7 @@ Local graduation-project prototype: zero-trust gateway for MCP tools.
 No default credentials or live database files are committed. The server is loopback-only and single-worker during this milestone.
 
 Release candidate readiness and remaining boundaries: [docs/release-readiness.md](docs/release-readiness.md).
+
+## Live Vue dashboard and isolated demo
+
+See [docs/frontend.md](docs/frontend.md) for the real API-connected dashboard, isolated test database, demo accounts and local startup instructions.

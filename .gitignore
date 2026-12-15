@@ -45,3 +45,10 @@ configs/server_profiles.local.json
 
 # Generated local snapshots (may contain sensitive data)
 *.backups/
+
+# Frontend dependencies and builds
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+data/demo-*/

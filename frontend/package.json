@@ -1,0 +1,22 @@
+{
+  "name": "mcp-sentinel-dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1",
+    "build": "vite build",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "vue": "3.5.25",
+    "vue-router": "4.6.3",
+    "chart.js": "4.5.1",
+    "lucide-vue-next": "0.468.0"
+  },
+  "devDependencies": {
+    "vite": "6.4.1",
+    "@vitejs/plugin-vue": "5.2.4",
+    "@playwright/test": "1.57.0"
+  }
+}
