@@ -1,7 +1,8 @@
 <script setup>
 import { ref, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import * as icons from 'lucide-vue-next'
+import { ShieldCheck, Shield, Circle, Menu, Sun, Moon, LogOut, LayoutDashboard, Users, Bot, Server, Wrench, ScanSearch, Activity, ShieldAlert, FileLock2, UserCheck, ClipboardList, ChartNoAxesCombined, Settings } from 'lucide-vue-next'
+const icons={ShieldCheck,Shield,Circle,Menu,Sun,Moon,LogOut,LayoutDashboard,Users,Bot,Server,Wrench,ScanSearch,Activity,ShieldAlert,FileLock2,UserCheck,ClipboardList,ChartNoAxesCombined,Settings}
 import { session, can, logout } from './api'
 import { modules, title } from './routes'
 import { tr, lang, theme } from './i18n'
@@ -32,7 +33,7 @@ async function signOut(){try{await logout();router.replace('/login')}catch(e){er
      <button class="icon-button" @click="signOut" :aria-label="tr('تسجيل الخروج','Sign out')"><icons.LogOut :size="18"/></button>
     </div>
    </header>
-   <main class="content"><div v-if="error" class="alert bad">{{error}}</div><RouterView :key="route.fullPath"/></main>
+   <main class="content"><div v-if="session.demo" class="demo-banner"><strong>{{tr("بيئة اختبار معزولة","Isolated test environment")}}</strong> · {{tr("سجلات تاريخية اصطناعية + عمليات حقيقية عبر السيرفر. ليست قياسات إنتاجية.","Synthetic historical records plus live API operations. Not production metrics.")}}</div><div v-if="error" class="alert bad">{{error}}</div><RouterView :key="route.fullPath"/></main>
    <footer> MCP Sentinel · {{tr('واجهة مرتبطة بخدمات FastAPI','FastAPI-connected dashboard')}} </footer>
   </div>
  </div>

@@ -18,7 +18,7 @@ export const modules = [
  ['settings','الإعدادات والصيانة','Settings','Settings',['settings.manage']]
 ].map(([key,ar,en,icon,permissions])=>({key,ar,en,icon,permissions}))
 export const title = key => { const m=modules.find(x=>x.key===key); return m ? tr(m.ar,m.en) : key==='account'?tr('حسابي','My account'):key==='login'?tr('تسجيل الدخول','Sign in'):key }
-export function home() { return modules.find(x=>can(...x.permissions))?.key || 'account' }
+export function home() { if(session.user?.role==='AUDITOR'&&can('audit.read'))return 'audit';return modules.find(x=>can(...x.permissions))?.key || 'account' }
 const Page=()=>import('./views/Workspace.vue')
 const router=createRouter({history:createWebHashHistory('/ui/'),routes:[
  {path:'/',redirect:()=>'/'+home()},

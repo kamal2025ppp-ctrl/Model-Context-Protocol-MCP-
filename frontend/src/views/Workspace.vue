@@ -98,14 +98,14 @@ function openRow(row){
  if(key==='decisions'||detail&&key==='agents'&&tab.value==='activity')target='calls'
  if(key==='reports')target=tab.value
  if(detail&&key==='servers')target='tools'
- if(detail&&key==='tools') {router.push('/discovery/definition/'+row.id);return}
+ if(detail&&key==='tools'&&tab.value==='versions') {router.push('/discovery/definition/'+row.id);return}
  if(key==='reports'&&!can(target==='agents'?'agents.manage':'tools.read')){showResult(tr('تفاصيل التقرير','Report row'),async()=>row);return}
  router.push('/'+target+'/'+row.id)
 }
 function openModal(title,fields,initial,execute,options={}){
  modalError.value='';modal.value={title,fields,values:{...initial},execute,options,result:null}
 }
-function closeModal(){if(!saving.value){modal.value=null;modalError.value=''}}
+function closeModal(){if(!saving.value){const refresh=modal.value?.options.done&&!modal.value?.options.read;modal.value=null;modalError.value='';if(refresh)load()}}
 function confirmAction(t,execute,description=tr('سيتم تنفيذ العملية على السيرفر الحقيقي.','This operation changes live server state.')){openModal(t,[],{},execute,{description})}
 async function showResult(t,execute){openModal(t,[],{},execute,{read:true});await submitModal()}
 async function submitModal(){
@@ -182,12 +182,12 @@ const colors=['#22c55e','#ef4444','#f59e0b','#64748b','#38bdf8','#8b5cf6']
 function series(label,values,color){return {label,data:values,borderColor:color,backgroundColor:color,tension:.25}}
 function distribution(obj){return [{data:Object.values(obj||{}),backgroundColor:colors,borderWidth:0}]}
 const daily=computed(()=>extras.value.charts?.items||[])
-const reportMetrics=computed(()=>reportSummary.value&&data.value?Object.entries(data.value).filter(([k,v])=>k!=='period'&&typeof v!=='object'||v===null).map(([k,v])=>[label(k),v]):[])
+const reportMetrics=computed(()=>reportSummary.value&&data.value?Object.entries(data.value).filter(([k,v])=>k!=='period'&&(typeof v!=='object'||v===null)).map(([k,v])=>[label(k),v]):[])
 onMounted(()=>{load();timer=setInterval(()=>{if(auto.value&&!document.hidden&&!loading.value&&!modal.value&&(key==='dashboard'||key==='events'||key==='approvals')&&!detail)load()},15000);tick=setInterval(()=>{clock.value=Date.now()},1000)})
 onBeforeUnmount(()=>{controller?.abort();clearInterval(timer);clearInterval(tick);clearTimeout(debounce)})
 </script>
 <template>
-<div class="page-header"><div><div class="eyebrow">MCP SENTINEL / {{key.toUpperCase()}}</div><h1>{{pageTitle}} <span v-if="detail" class="muted">#{{String(id).length>12?String(id).slice(0,8):id}}</span></h1><p>{{tr('بيانات مباشرة من قاعدة النظام عبر API','Live records from the server API')}} <span v-if="lastUpdate">· {{lastUpdate}}</span></p></div><div class="toolbar"><button v-if="detail||isNew" @click="router.back()"><ArrowLeft :size="15"/>{{tr('رجوع','Back')}}</button><button @click="load" :disabled="loading"><RefreshCw :size="16"/>{{tr('تحديث','Refresh')}}</button><button v-if="!detail&&key==='users'&&tab==='users'" class="primary" @click="addUser"><Plus :size="16"/>{{tr('إضافة مستخدم','New user')}}</button><button v-if="!detail&&key==='agents'" class="primary" @click="addAgent"><Plus :size="16"/>{{tr('إضافة عميل','New agent')}}</button><button v-if="!detail&&key==='servers'&&can('servers.manage')" class="primary" @click="addServer"><Plus :size="16"/>{{tr('تسجيل خادم','New server')}}</button><RouterLink v-if="!detail&&key==='policies'&&can('policy.create')" to="/policies/new"><button class="primary"><Plus :size="16"/>{{tr('إنشاء سياسة','New policy')}}</button></RouterLink><button v-if="!detail&&['audit','reports'].includes(key)&&can('reports.export')" @click="exportData"><Download :size="16"/>{{tr('تصدير','Export')}}</button></div></div>
+<div class="page-header"><div><div class="eyebrow">MCP SENTINEL / {{key.toUpperCase()}}</div><h1>{{pageTitle}} <span v-if="detail" class="muted">#{{String(id).length>12?String(id).slice(0,8):id}}</span></h1><p>{{tr('بيانات مباشرة من قاعدة النظام عبر API','Live records from the server API')}} <span v-if="lastUpdate">· {{lastUpdate}}</span></p></div><div class="toolbar"><button v-if="detail||isNew" @click="router.back()"><ArrowLeft :size="15"/>{{tr('رجوع','Back')}}</button><button @click="load" :disabled="loading"><RefreshCw :size="16"/>{{tr('تحديث','Refresh')}}</button><button v-if="!detail&&key==='users'&&tab==='users'" class="primary" @click="addUser"><Plus :size="16"/>{{tr('إضافة مستخدم','New user')}}</button><button v-if="!detail&&key==='agents'" class="primary" @click="addAgent"><Plus :size="16"/>{{tr('إضافة عميل','New agent')}}</button><button v-if="!detail&&key==='servers'&&can('servers.manage')" class="primary" @click="addServer"><Plus :size="16"/>{{tr('تسجيل خادم','New server')}}</button><button v-if="!detail&&key==='policies'&&can('policy.create')" class="primary" @click="router.push('/policies/new')"><Plus :size="16"/>{{tr('إنشاء سياسة','New policy')}}</button><button v-if="!detail&&['audit','reports'].includes(key)&&can('reports.export')" @click="exportData"><Download :size="16"/>{{tr('تصدير','Export')}}</button></div></div>
 <div v-if="toast" class="toast" role="status">{{toast}} <button class="small" @click="toast=''"><X :size="13"/></button></div>
 <div v-if="error" class="alert bad" role="alert">{{error}} <button @click="load">{{tr('إعادة التحميل','Reload')}}</button></div>
 <div v-if="tabs.length" class="tabs"><button v-for="t in tabs" :key="t[0]" :class="{active:tab===t[0]}" @click="switchTab(t[0])">{{tr(t[1],t[2])}}</button></div>

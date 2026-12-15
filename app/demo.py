@@ -327,7 +327,9 @@ def main():
     print("URL:", origin + "/ui/", flush=True)
     print("Users:", "demo-admin, " + ", ".join(row[0] for row in ACCOUNTS), flush=True)
     print("Demo password:", password, flush=True)
-    uvicorn.run(app, host="127.0.0.1", port=args.port, log_level="warning")
+    # Use a fresh app/pool for the actual Uvicorn event loop.
+    live_app = create_app(path, origin, profiles, demo_mode=True)
+    uvicorn.run(live_app, host="127.0.0.1", port=args.port, log_level="warning")
 
 
 if __name__ == "__main__":

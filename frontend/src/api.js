@@ -1,5 +1,5 @@
 import { reactive } from 'vue'
-export const session = reactive({ user: null, ready: false })
+export const session = reactive({ user: null, ready: false, demo: false })
 export class ApiError extends Error {
   constructor(status, code) { super(code); this.status = status; this.code = code }
 }
@@ -33,6 +33,7 @@ export async function api(path, { method = 'GET', body, query, signal, file = fa
 }
 export function can(...permissions) { return permissions.some(p => session.user?.permissions?.includes(p)) }
 export async function restoreSession() {
+  try { session.demo = Boolean((await api('/health')).demo_mode) } catch { session.demo = false }
   try { session.user = await api('/auth/me') } catch { session.user = null } finally { session.ready = true }
 }
 export async function login(username, password) {
