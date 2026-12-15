@@ -1,0 +1,6 @@
+# Sentinel Graphite — phase 1
+Approved reference: dark graphite Arabic SOC dashboard with restrained green, red and amber, compact hierarchy and flat, precise panels.
+
+Implementation modifies the existing Vue components and CSS only. Existing font stack retained after checking the repository (no bundled font files). No font downloads or dependency changes. Shared tokens support dark/light, RTL/LTR, responsive layout, accessible interaction states and numeric alignment. Dashboard uses grouped metrics, 12-column editorial grid, real activity tables and the existing six charts. No synthetic risk score, global search, production status, or notification count is added because the API does not supply those features. Historical demo records remain visibly labelled as test data.
+
+Existing API requests, routes, credentials, database, policies and authorization are unchanged. Visual phase does not certify every business workflow. CI screenshots and browser tests use an independent database. Manual comparison in the user's actual Codespace remains necessary before final visual acceptance.

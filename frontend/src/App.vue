@@ -19,15 +19,15 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
  <div v-else class="shell" :class="{collapsed}">
   <button v-if="mobile" class="mobile-overlay" @click="mobile=false" aria-label="Close menu"></button>
   <aside class="sidebar" :class="{mobile}">
-   <div class="brand"><div class="logo"><icons.ShieldCheck :size="28"/></div><div class="brand-text"><strong>MCP Sentinel</strong><small>ZERO TRUST GATEWAY</small></div></div>
+   <div class="brand"><div class="logo"><icons.ShieldCheck :size="31" :stroke-width="1.8"/></div><div class="brand-text"><strong>MCP Sentinel</strong><small>{{tr("منصة أمن MCP للمؤسسات","ENTERPRISE MCP SECURITY")}}</small></div></div>
    <div class="nav-caption">{{tr('مساحة العمل','WORKSPACE')}}</div>
    <nav><RouterLink v-for="m in nav" :key="m.key" :to="'/'+m.key" :aria-label="tr(m.ar,m.en)" :title="tr(m.ar,m.en)" :class="{selected:route.path.startsWith('/'+m.key)}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
-   <div class="sidebar-foot"><icons.Shield :size="16"/><span>Local security workspace</span></div>
+   <div class="sidebar-foot"><icons.Shield :size="16"/><span>{{tr("مساحة عمل أمنية خاصة","Private security workspace")}}</span></div>
   </aside>
   <div class="main">
    <header class="topbar">
     <button class="icon-button menu-toggle" @click="matchMediaMobile()?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')"><icons.Menu/></button>
-    <div class="breadcrumb">MCP Sentinel <span>/</span> {{title(route.meta.key || '')}}</div>
+    <div class="breadcrumb"><small class="workspace-label">{{tr("مركز عمليات الأمن","SECURITY OPERATIONS")}}</small><strong>MCP Sentinel</strong> <span>/</span> {{title(route.meta.key || '')}}</div>
     <div class="top-actions">
      <button @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
      <button class="icon-button" @click="theme=theme==='dark'?'light':'dark'" :aria-label="tr('المظهر','Theme')"><component :is="theme==='dark'?icons.Sun:icons.Moon" :size="18"/></button>
