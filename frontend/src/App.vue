@@ -1,5 +1,5 @@
 <script setup>
-import { ref, watch, computed } from 'vue'
+import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ShieldCheck, Shield, Circle, Menu, Sun, Moon, LogOut, LayoutDashboard, Users, Bot, Server, Wrench, ScanSearch, Activity, ShieldAlert, FileLock2, UserCheck, ClipboardList, ChartNoAxesCombined, Settings } from 'lucide-vue-next'
 const icons={ShieldCheck,Shield,Circle,Menu,Sun,Moon,LogOut,LayoutDashboard,Users,Bot,Server,Wrench,ScanSearch,Activity,ShieldAlert,FileLock2,UserCheck,ClipboardList,ChartNoAxesCombined,Settings}
@@ -7,7 +7,14 @@ import { session, can, logout } from './api'
 import { modules, title } from './routes'
 import { tr, lang, theme } from './i18n'
 const route=useRoute(), router=useRouter(), collapsed=ref(false), mobile=ref(false), error=ref('')
-const matchMediaMobile=()=>window.matchMedia('(max-width:780px)').matches
+const media=window.matchMedia('(max-width:780px)')
+const isMobile=ref(media.matches)
+const menuToggle=ref(null)
+function syncViewport(event){isMobile.value=event.matches;mobile.value=false}
+function closeMenu(){mobile.value=false;menuToggle.value?.focus()}
+function menuKey(event){if(event.key==='Escape'&&mobile.value)closeMenu()}
+onMounted(()=>{media.addEventListener('change',syncViewport);window.addEventListener('keydown',menuKey)})
+onBeforeUnmount(()=>{media.removeEventListener('change',syncViewport);window.removeEventListener('keydown',menuKey)})
 const nav=computed(()=>modules.filter(x=>can(...x.permissions)))
 watch(()=>session.user, v=>{if(!v && route.path!=='/login')router.replace('/login')})
 watch(()=>route.fullPath,()=>{mobile.value=false;error.value=''})
@@ -17,16 +24,16 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
 <template>
  <RouterView v-if="route.path==='/login' || !session.user"/>
  <div v-else class="shell" :class="{collapsed}">
-  <button v-if="mobile" class="mobile-overlay" @click="mobile=false" aria-label="Close menu"></button>
-  <aside class="sidebar" :class="{mobile}">
+  <button v-if="mobile" class="mobile-overlay" @click="closeMenu" :aria-label="tr('إغلاق القائمة','Close menu')"></button>
+  <aside id="workspace-sidebar" class="sidebar" :class="{mobile}">
    <div class="brand"><div class="logo"><icons.ShieldCheck :size="31" :stroke-width="1.8"/></div><div class="brand-text"><strong>MCP Sentinel</strong><small>{{tr("منصة أمن MCP للمؤسسات","ENTERPRISE MCP SECURITY")}}</small></div></div>
    <div class="nav-caption">{{tr('مساحة العمل','WORKSPACE')}}</div>
-   <nav><RouterLink v-for="m in nav" :key="m.key" :to="'/'+m.key" :aria-label="tr(m.ar,m.en)" :title="tr(m.ar,m.en)" :class="{selected:route.path.startsWith('/'+m.key)}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
+   <nav :aria-label="tr('مساحة العمل','Workspace')"><RouterLink v-for="m in nav" :key="m.key" :to="'/'+m.key" :aria-label="tr(m.ar,m.en)" :title="tr(m.ar,m.en)" :class="{selected:route.path==='/'+m.key || route.path.startsWith('/'+m.key+'/')}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
    <div class="sidebar-foot"><icons.Shield :size="16"/><span>{{tr("مساحة عمل أمنية خاصة","Private security workspace")}}</span></div>
   </aside>
   <div class="main">
    <header class="topbar">
-    <button class="icon-button menu-toggle" @click="matchMediaMobile()?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')"><icons.Menu/></button>
+    <button ref="menuToggle" class="icon-button menu-toggle" @click="isMobile?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')" aria-controls="workspace-sidebar" :aria-expanded="isMobile?mobile:!collapsed"><icons.Menu/></button>
     <div class="breadcrumb"><small class="workspace-label">{{tr("مركز عمليات الأمن","SECURITY OPERATIONS")}}</small><strong>MCP Sentinel</strong> <span>/</span> {{title(route.meta.key || '')}}</div>
     <div class="top-actions">
      <button @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>

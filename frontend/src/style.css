@@ -229,3 +229,13 @@ footer{padding:12px 20px;border-top:1px solid var(--line);font-size:10px;color:v
   .dashboard-charts .chart-area{height:180px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+/* Graphite phase 1: preserve focus, reading order and narrow-screen controls. */
+.account-link>span:last-child{min-width:0;max-width:160px}
+.account-link b,.account-link small{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.sidebar nav a:focus-visible{outline-offset:-2px}
+tbody tr:focus-within{background:var(--surface2)}
+textarea{resize:vertical}
+input[type=checkbox]{width:16px;height:16px;flex:none;margin:0}
+input:disabled,select:disabled,textarea:disabled{cursor:not-allowed}
+@media(max-width:780px){.sidebar{width:min(246px,85vw)}.collapsed .sidebar.mobile .sidebar-foot span{display:inline}}
