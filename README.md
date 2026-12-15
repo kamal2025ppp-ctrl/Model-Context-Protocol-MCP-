@@ -25,3 +25,5 @@ Local graduation-project prototype: zero-trust gateway for MCP tools.
 - Security: [SECURITY.md](SECURITY.md).
 
 No default credentials or live database files are committed. The server is loopback-only and single-worker during this milestone.
+
+Release candidate readiness and remaining boundaries: [docs/release-readiness.md](docs/release-readiness.md).

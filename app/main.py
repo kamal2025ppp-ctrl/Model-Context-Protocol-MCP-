@@ -30,6 +30,7 @@ from app.database.initializer import initialize
 from app.database.manager import Database
 from app.gateway.admission_limit import AdmissionLimit
 from app.gateway.execution import recover_interrupted
+from app.gateway.rate_guard import RateGuard
 from app.gateway.sessions import SessionRegistry
 from app.gateway.transport import router as mcp_router
 from app.maintenance.vault import BackupVault
@@ -75,6 +76,7 @@ def create_app(
     app.state.stdio_pool = pool
     app.state.mcp_sessions = SessionRegistry()
     app.state.admission_limit = AdmissionLimit()
+    app.state.rate_guard = RateGuard()
     app.state.opa = OpaEngine()
     app.state.origin = origin
     app.state.secure_cookies = parsed.scheme == "https"

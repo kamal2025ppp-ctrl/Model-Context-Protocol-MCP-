@@ -36,12 +36,11 @@ jobs:
       - name: Compile
         run: python -m compileall -q app tests
       - uses: open-policy-agent/setup-opa@v2
-        if: runner.os == 'Linux'
         with:
           version: '1.23.0'
       - name: Run tests
         env:
-          MCP_SENTINEL_REQUIRE_OPA: ${{ runner.os == 'Linux' && '1' || '0' }}
+          MCP_SENTINEL_REQUIRE_OPA: '1'
         run: python -m pytest -q --capture=tee-sys
   opa:
     name: OPA CLI smoke check
@@ -55,3 +54,13 @@ jobs:
       - run: opa version
       - run: opa eval --fail --format=raw '1 + 1 == 2'
       - run: opa test policies -v
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install "pip-audit>=2.9,<3"
+      - run: python -m pip_audit -r requirements.txt

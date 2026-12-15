@@ -8,6 +8,7 @@ from fastapi.responses import JSONResponse, Response
 from mcp.types import InitializeResult, ServerCapabilities
 
 from app.authentication.errors import AuthError
+from app.authentication.tokens import timestamp
 from app.discovery.definitions import NAME
 from app.gateway.messages import MAX_BYTES, RpcError, decode, error_response, result
 from app.gateway.preflight import admit
@@ -23,8 +24,20 @@ def _identity(request):
     if origin is not None and origin != request.app.state.origin:
         raise AuthError(403, "ORIGIN_INVALID")
     authorization = request.headers.get("authorization")
-    with request.app.state.auth.database.session() as db:
-        agent = require_agent(db, authorization)
+    database = request.app.state.auth.database
+    try:
+        with database.session() as db:
+            agent = require_agent(db, authorization)
+    except AuthError:
+        if request.app.state.rate_guard.sample_denial():
+            with database.session(write=True) as db:
+                db.execute(
+                    """INSERT INTO security_events
+                    (event_type,severity,details_json,review_status,created_at)
+                    VALUES ('MCP_AUTHENTICATION_DENIED','MEDIUM','{}','OPEN',?)""",
+                    (timestamp(),),
+                )
+        raise
     return agent, authorization.partition(" ")[2]
 
 
@@ -47,7 +60,9 @@ async def _read(request):
 
 @router.post("/mcp")
 async def post(request: Request):
+    request.app.state.rate_guard.ingress()
     agent, _ = _identity(request)
+    request.app.state.rate_guard.agent(agent["id"])
     with request.app.state.admission_limit.reserve(agent["id"]):
         return await _post(request)
 
@@ -163,6 +178,7 @@ async def _post(request: Request):
 
 @router.get("/mcp")
 async def get(request: Request):
+    request.app.state.rate_guard.ingress()
     agent, credential = _identity(request)
     _session(request, agent, credential)
     # Standalone SSE streams are optional. This service returns JSON on POST only.
@@ -171,6 +187,7 @@ async def get(request: Request):
 
 @router.delete("/mcp")
 async def delete(request: Request):
+    request.app.state.rate_guard.ingress()
     agent, credential = _identity(request)
     _session(request, agent, credential)
     request.app.state.mcp_sessions.close(request.headers["mcp-session-id"])
