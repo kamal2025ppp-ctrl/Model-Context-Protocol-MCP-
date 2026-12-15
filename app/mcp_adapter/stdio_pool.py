@@ -6,10 +6,10 @@ from contextlib import asynccontextmanager, suppress
 from dataclasses import dataclass
 
 from mcp import ClientSession, StdioServerParameters
-from mcp.client.stdio import stdio_client
 
 from app.authentication.errors import AuthError
 from app.config.server_profiles import ServerProfile
+from app.mcp_adapter.bounded_stdio import bounded_stdio
 
 PROTOCOL = "2025-11-25"
 TIMEOUT = 10
@@ -25,7 +25,7 @@ async def open_stdio(profile: ServerProfile):
         cwd=str(profile.script.parent),
     )
     with open(os.devnull, "w", encoding="utf-8") as stderr:
-        async with stdio_client(params, errlog=stderr) as (reader, writer):
+        async with bounded_stdio(params, errlog=stderr) as (reader, writer):
             async with ClientSession(reader, writer) as session:
                 yield session
 
