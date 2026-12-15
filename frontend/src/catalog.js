@@ -28,7 +28,7 @@ export const listConfig={
 }
 export const tabNames={
  dashboard:[],users:[['users','المستخدمون','Users'],['roles','الأدوار','Roles'],['permissions','الصلاحيات','Permissions']],
- discovery:[['catalog','الأدوات المكتشفة','Discovered tools'],['pending','قيد المراجعة','Pending review'],['discover','اكتشاف خادم','Discover server'],['history','السجل','History']],
+ discovery:[['catalog','الأدوات المكتشفة','Discovered tools'],['pending','قيد المراجعة','Pending review'],['suspended','المعلقة أمنيًا','Suspended tools'],['discover','اكتشاف خادم','Discover server'],['history','السجل','History']],
  decisions:[['allowed','المسموحة','Allowed'],['denied','المرفوضة','Denied'],['pending','تتطلب موافقة','Approval required']],
  reports:[['security','الأمن','Security'],['performance','الأداء','Performance'],['decisions','القرارات','Decisions'],['tools','الأدوات','Tools'],['agents','العملاء','Agents']],
  settings:[['limits','الحدود الأمنية','Security limits'],['auth','المصادقة والموافقة','Authentication'],['retention','الاحتفاظ','Retention'],['backups','النسخ الاحتياطي','Backups'],['health','الصحة','Health'],['appearance','المظهر','Appearance']],
@@ -38,9 +38,9 @@ export const detailTabs={
  users:[['overview','المعلومات','Overview'],['sessions','الجلسات','Sessions']],
  agents:[['overview','المعلومات','Overview'],['activity','النشاط','Activity']],
  servers:[['overview','المعلومات','Overview'],['tools','الأدوات','Tools']],
- tools:[['overview','المعلومات','Overview'],['versions','التعريفات','Definitions'],['integrity','السلامة','Integrity']],
+ tools:[['overview','المعلومات','Overview'],['metadata','البيانات الوصفية','Metadata'],['schemas','المخططات','Schemas'],['versions','التعريفات','Definitions'],['integrity','السلامة','Integrity']],
  calls:[['overview','المعلومات','Overview'],['validation','التحقق والسياسة','Validation'],['response','التنفيذ والنتيجة','Response'],['timeline','التتبع','Timeline']],
- policies:[['overview','المعلومات والقواعد','Overview & rules'],['rego','Rego','Rego'],['versions','الإصدارات','Versions']],
+ policies:[['overview','المعلومات والقواعد','Overview & rules'],['rules','القواعد','Rules'],['rego','Rego','Rego'],['versions','الإصدارات','Versions']],
  definition:[['overview','التعريف','Definition'],['schemas','المخططات','Schemas'],['compare','المقارنة','Compare']]
 }
 export const settingKeys={limits:['max_request_bytes','max_definition_bytes','max_response_bytes','max_json_depth','policy_timeout_seconds','tool_timeout_seconds'],auth:['admin_session_ttl_seconds','agent_credential_ttl_seconds','approval_ttl_seconds'],retention:['retention_days','expired_session_retention_days'],backups:['daily_backup_count']}
