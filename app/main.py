@@ -1,8 +1,9 @@
 """Local FastAPI entry point for administrative services."""
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -19,6 +20,7 @@ from app.api.v1.discovery import router as discovery_router
 from app.api.v1.maintenance import router as maintenance_router
 from app.api.v1.observability import router as observability_router
 from app.api.v1.policies import router as policies_router
+from app.api.v1.readiness import router as readiness_router
 from app.api.v1.roles import router as roles_router
 from app.api.v1.servers import router as servers_router
 from app.api.v1.users import router as users_router
@@ -28,6 +30,7 @@ from app.authentication.service import AuthService
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
+from app.discovery.monitor import monitor
 from app.gateway.admission_limit import AdmissionLimit
 from app.gateway.execution import recover_interrupted
 from app.gateway.rate_guard import RateGuard
@@ -65,9 +68,13 @@ def create_app(
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         initialize(database.path)
         recover_interrupted(database)
+        watcher = asyncio.create_task(monitor(database, pool))
         try:
             yield
         finally:
+            watcher.cancel()
+            with suppress(asyncio.CancelledError):
+                await watcher
             await pool.close()
 
     app = FastAPI(title="MCP Sentinel", version="0.1.0", lifespan=lifespan)
@@ -117,6 +124,7 @@ def create_app(
     app.include_router(observability_router, prefix="/api/v1")
     app.include_router(analytics_router, prefix="/api/v1")
     app.include_router(maintenance_router, prefix="/api/v1")
+    app.include_router(readiness_router, prefix="/api/v1")
     app.include_router(mcp_router)
     return app
 

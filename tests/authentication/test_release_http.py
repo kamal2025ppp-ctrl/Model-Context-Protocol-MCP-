@@ -1,15 +1,20 @@
 """Actual loopback HTTP interoperability with the official MCP SDK."""
 
 import asyncio
+import csv
 import json
+import os
 import socket
+import subprocess
 import sys
+from math import ceil
 from pathlib import Path
 from statistics import median
 from threading import Thread
 from time import monotonic, perf_counter, sleep
 
 import httpx
+import psutil
 import uvicorn
 from mcp import ClientSession
 from mcp.client.streamable_http import streamable_http_client
@@ -152,11 +157,90 @@ def test_real_http_sdk_and_parallel_calls(auth_path, auth_db, tmp_path):
                                 "concurrency": 5,
                                 "median_ms": round(median(samples), 3),
                                 "max_ms": round(max(samples), 3),
+                                "p95_ms": round(sorted(samples)[ceil(len(samples) * 0.95) - 1], 3),
                             }
                             print("SENTINEL_HTTP " + json.dumps(report))
 
             asyncio.run(asyncio.wait_for(exercise(), timeout=90))
+            if sys.platform.startswith("linux"):
+                run_locust(origin, credential, tool["public_name"], tmp_path)
         finally:
             server.should_exit = True
             thread.join(timeout=20)
             assert not thread.is_alive()
+
+
+def run_locust(origin, credential, tool_name, tmp_path):
+    """Short real HTTP load test; synthetic target and credentials only."""
+    locustfile = Path(__file__).resolve().parents[1] / "performance" / "locustfile.py"
+    prefix = tmp_path / "load"
+    env = {
+        **os.environ,
+        "SENTINEL_TEST_CREDENTIAL": credential,
+        "SENTINEL_TEST_TOOL": tool_name,
+    }
+    root = psutil.Process()
+    peak = 0
+    with (tmp_path / "locust.log").open("w", encoding="utf-8") as output:
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-m",
+                "locust",
+                "-f",
+                str(locustfile),
+                "--host",
+                origin,
+                "--headless",
+                "-u",
+                "5",
+                "-r",
+                "5",
+                "-t",
+                "15s",
+                "--only-summary",
+                "--exit-code-on-error",
+                "1",
+                "--csv",
+                str(prefix),
+            ],
+            env=env,
+            stdout=output,
+            stderr=subprocess.STDOUT,
+        )
+        try:
+            deadline = monotonic() + 60
+            while process.poll() is None and monotonic() < deadline:
+                rss = root.memory_info().rss
+                for child in root.children(recursive=True):
+                    try:
+                        if child.pid != process.pid and process.pid not in {
+                            parent.pid for parent in child.parents()
+                        }:
+                            rss += child.memory_info().rss
+                    except psutil.Error:
+                        continue
+                peak = max(peak, rss)
+                sleep(0.1)
+            assert process.poll() == 0, "Synthetic Locust load failed"
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait(timeout=10)
+    with (tmp_path / "load_stats.csv").open(encoding="utf-8", newline="") as source:
+        rows = list(csv.DictReader(source))
+    call = next(row for row in rows if row["Name"] == "tools/call")
+    assert int(call["Request Count"]) >= 10
+    assert int(call["Failure Count"]) == 0
+    print(
+        "SENTINEL_LOCUST "
+        + json.dumps(
+            {
+                "requests": int(call["Request Count"]),
+                "failures": int(call["Failure Count"]),
+                "p95_ms": float(call["95%"]),
+                "requests_per_second": float(call["Requests/s"]),
+                "sampled_test_and_gateway_tree_peak_mib": round(peak / (1024**2), 2),
+            }
+        )
+    )
