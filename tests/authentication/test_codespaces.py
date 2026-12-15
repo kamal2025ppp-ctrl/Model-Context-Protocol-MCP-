@@ -32,16 +32,21 @@ def test_codespace_cookies_and_origin(auth_path, codespace_environment):
     app = create_app(auth_path, ORIGIN, demo_mode=True, codespace_demo=True)
     with TestClient(app, base_url=ORIGIN) as client:
         body = {"username": "admin", "password": "local-test-password-123"}
-        assert client.post(
-            "/api/v1/auth/login", headers={"Origin": "https://other.example"}, json=body
-        ).status_code == 403
+        assert (
+            client.post(
+                "/api/v1/auth/login", headers={"Origin": "https://other.example"}, json=body
+            ).status_code
+            == 403
+        )
         response = client.post("/api/v1/auth/login", headers={"Origin": ORIGIN}, json=body)
         assert response.status_code == 200
         cookies = response.headers.get_list("set-cookie")
         assert all("Secure" in cookie and "SameSite=strict" in cookie for cookie in cookies)
         assert any("sentinel_session=" in cookie and "HttpOnly" in cookie for cookie in cookies)
         assert client.get("/api/v1/auth/me").status_code == 200
-        assert client.get("/api/v1/health", headers={"Host": "untrusted.example"}).status_code == 400
+        assert (
+            client.get("/api/v1/health", headers={"Host": "untrusted.example"}).status_code == 400
+        )
         assert client.post("/api/v1/auth/logout", headers={"Origin": ORIGIN}).status_code == 403
         headers = {"Origin": ORIGIN, "X-CSRF-Token": client.cookies["sentinel_csrf"]}
         assert client.post("/api/v1/auth/logout", headers=headers).status_code == 200
