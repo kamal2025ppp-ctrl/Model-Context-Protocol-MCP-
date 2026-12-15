@@ -100,6 +100,7 @@ def create_app(
     app.state.rate_guard = RateGuard()
     app.state.opa = OpaEngine()
     app.state.origin = origin
+    app.state.codespace_demo = codespace_demo
     app.state.secure_cookies = parsed.scheme == "https"
     app.state.login_limiter = LoginLimiter()
     app.add_middleware(BodyLimitMiddleware)

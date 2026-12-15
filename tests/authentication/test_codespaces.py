@@ -56,3 +56,61 @@ def test_not_codespace_without_environment(monkeypatch):
     monkeypatch.delenv("CODESPACES", raising=False)
     with pytest.raises(ValueError):
         codespace_origin()
+
+
+def test_rewritten_browser_origin_requires_exact_referer_and_fetch_site(
+    auth_path, codespace_environment
+):
+    app = create_app(auth_path, ORIGIN, demo_mode=True, codespace_demo=True)
+    with TestClient(app, base_url=ORIGIN) as client:
+        body = {"username": "admin", "password": "local-test-password-123"}
+        headers = {
+            "Origin": "http://localhost:8000",
+            "Referer": ORIGIN + "/ui/",
+            "Sec-Fetch-Site": "same-origin",
+        }
+        for changed in (
+            {"Origin": "https://attacker.example"},
+            {"Origin": "null"},
+            {"Referer": ORIGIN + ".attacker.example/ui/"},
+            {"Referer": ""},
+            {"Sec-Fetch-Site": "cross-site"},
+            {"Sec-Fetch-Site": ""},
+        ):
+            denied = client.post("/api/v1/auth/login", headers={**headers, **changed}, json=body)
+            assert denied.status_code == 403
+        response = client.post("/api/v1/auth/login", headers=headers, json=body)
+        assert response.status_code == 200
+        assert client.get("/api/v1/auth/me").status_code == 200
+
+        # Rewritten origin does not bypass the CSRF checks on administrative writes.
+        assert client.post("/api/v1/auth/logout", headers=headers).status_code == 403
+        token_headers = {**headers, "X-CSRF-Token": client.cookies["sentinel_csrf"]}
+        denied = client.post(
+            "/api/v1/agents",
+            headers=headers,
+            json={"name": "Origin regression", "owner_id": 1},
+        )
+        assert denied.status_code == 403
+        created = client.post(
+            "/api/v1/agents",
+            headers=token_headers,
+            json={"name": "Origin regression", "owner_id": 1},
+        )
+        assert created.status_code == 201
+        assert client.post("/api/v1/auth/logout", headers=token_headers).status_code == 200
+
+
+def test_rewritten_origin_rejected_in_normal_mode(auth_path):
+    origin = "http://127.0.0.1:8000"
+    with TestClient(create_app(auth_path, origin), base_url=origin) as client:
+        result = client.post(
+            "/api/v1/auth/login",
+            headers={
+                "Origin": "http://localhost:8000",
+                "Referer": origin + "/ui/",
+                "Sec-Fetch-Site": "same-origin",
+            },
+            json={"username": "admin", "password": "local-test-password-123"},
+        )
+        assert result.status_code == 403

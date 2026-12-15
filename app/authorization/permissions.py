@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from fastapi import Request
 
 from app.authentication.errors import AuthError
+from app.authentication.origin import require_origin
 from app.authentication.service import AuthService
 from app.database.seed import ROLE_PERMISSIONS
 
@@ -29,8 +30,8 @@ def authorized_session(
     request: Request, permission: str | tuple[str, ...], *, write: bool = False
 ) -> Iterator[tuple[sqlite3.Connection, sqlite3.Row]]:
     """Check identity, grant and (for writes) origin/CSRF in the same transaction."""
-    if write and request.headers.get("origin") != request.app.state.origin:
-        raise AuthError(403, "ORIGIN_INVALID")
+    if write:
+        require_origin(request)
     auth: AuthService = request.app.state.auth
     with auth.database.session(write=write) as db:
         actor = auth.require_session(db, request.cookies.get("sentinel_session"))

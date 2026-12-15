@@ -5,6 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Query, Request, Response
 
 from app.authentication.errors import AuthError
+from app.authentication.origin import require_origin
 from app.authentication.passwords import validate_password
 from app.authentication.service import AuthService
 from app.schemas.auth import LoginRequest, PasswordChangeRequest
@@ -12,11 +13,6 @@ from app.schemas.auth import LoginRequest, PasswordChangeRequest
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 SESSION_COOKIE = "sentinel_session"
 CSRF_COOKIE = "sentinel_csrf"
-
-
-def _origin(request: Request) -> None:
-    if request.headers.get("origin") != request.app.state.origin:
-        raise AuthError(403, "ORIGIN_INVALID")
 
 
 def _service(request: Request) -> AuthService:
@@ -44,7 +40,7 @@ def _clear(request: Request, response: Response) -> None:
 
 @router.post("/login")
 def login(body: LoginRequest, request: Request, response: Response) -> dict:
-    _origin(request)
+    require_origin(request)
     address = request.client.host if request.client else "unknown"
     request.app.state.login_limiter.check(address)
     user, session, csrf, ttl = _service(request).login(body.username, body.password)
@@ -68,7 +64,7 @@ def me(request: Request) -> dict:
 
 @router.post("/logout")
 def logout(request: Request, response: Response) -> dict:
-    _origin(request)
+    require_origin(request)
     _service(request).logout(*_credentials(request))
     _clear(request, response)
     return {"status": "ok"}
@@ -76,7 +72,7 @@ def logout(request: Request, response: Response) -> dict:
 
 @router.post("/change-password")
 def change_password(body: PasswordChangeRequest, request: Request, response: Response) -> dict:
-    _origin(request)
+    require_origin(request)
     try:
         validate_password(body.new_password)
     except ValueError as error:
@@ -101,7 +97,7 @@ def sessions(
 
 @router.delete("/sessions/{session_id}")
 def revoke(session_id: int, request: Request, response: Response) -> dict:
-    _origin(request)
+    require_origin(request)
     current = _service(request).revoke(*_credentials(request), session_id=session_id)
     if current:
         _clear(request, response)

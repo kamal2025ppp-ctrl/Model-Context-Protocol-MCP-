@@ -22,3 +22,5 @@ The Codespace is a development/test environment, not a public production deploym
 4. عند العودة إلى Codespace نفسه تبقى قاعدة الاختبار والتعديلات محفوظة.
 
 If a first-time initialization fails, the launcher preserves its incomplete directory as data/demo-codespaces-incomplete-* and creates a fresh isolated demo on the next attempt. Completed demo directories are resumed, not replaced. The Python executable path in a local profile preserves virtual-environment symlinks so the child uses its installed MCP dependencies.
+
+The forwarding proxy can rewrite a browser Origin to http://localhost:8000. In explicit Codespaces demo mode only, administrative routes accept that exact loopback origin (or 127.0.0.1:8000) if Referer starts with the configured external HTTPS origin followed by a slash and Sec-Fetch-Site is same-origin. Other origins and missing evidence remain denied. CSRF token checks are unchanged. MCP ingress and ordinary local mode retain their original strict checks. See the GitHub community report at https://github.com/orgs/community/discussions/147513.
