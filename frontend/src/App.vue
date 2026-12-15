@@ -8,7 +8,15 @@ import { modules, title } from './routes'
 import { tr, lang, theme } from './i18n'
 const route=useRoute(), router=useRouter(), collapsed=ref(false), mobile=ref(false), error=ref('')
 const matchMediaMobile=()=>window.matchMedia('(max-width:780px)').matches
-const nav=computed(()=>modules.filter(x=>can(...x.permissions)))
+const navigationSections=[
+ {ar:'نظرة عامة',en:'OVERVIEW',keys:['dashboard']},
+ {ar:'البنية والأدوات',en:'INFRASTRUCTURE',keys:['users','agents','servers','tools','discovery']},
+ {ar:'عمليات الأمن',en:'SECURITY OPERATIONS',keys:['calls','events','decisions','policies','approvals']},
+ {ar:'الحوكمة والإدارة',en:'GOVERNANCE',keys:['audit','reports','settings']}
+]
+const navGroups=computed(()=>navigationSections.map(group=>({...group,items:modules.filter(m=>group.keys.includes(m.key)&&can(...m.permissions))})).filter(group=>group.items.length))
+const selectedModule=m=>route.path==='/' + m.key || route.path.startsWith('/' + m.key + '/')
+
 watch(()=>session.user, v=>{if(!v && route.path!=='/login')router.replace('/login')})
 watch(()=>route.fullPath,()=>{mobile.value=false;error.value=''})
 const signOutBusy=ref(false)
@@ -17,16 +25,15 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
 <template>
  <RouterView v-if="route.path==='/login' || !session.user"/>
  <div v-else class="shell" :class="{collapsed}">
-  <button v-if="mobile" class="mobile-overlay" @click="mobile=false" aria-label="Close menu"></button>
+  <button v-if="mobile" class="mobile-overlay" @click="mobile=false"  :aria-label="tr('إغلاق القائمة','Close menu')"></button>
   <aside class="sidebar" :class="{mobile}">
    <div class="brand"><div class="logo"><icons.ShieldCheck :size="28"/></div><div class="brand-text"><strong>MCP Sentinel</strong><small>ZERO TRUST GATEWAY</small></div></div>
-   <div class="nav-caption">{{tr('مساحة العمل','WORKSPACE')}}</div>
-   <nav><RouterLink v-for="m in nav" :key="m.key" :to="'/'+m.key" :aria-label="tr(m.ar,m.en)" :title="tr(m.ar,m.en)" :class="{selected:route.path.startsWith('/'+m.key)}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
-   <div class="sidebar-foot"><icons.Shield :size="16"/><span>Local security workspace</span></div>
+   <nav id="workspace-navigation" :aria-label="tr('مساحة العمل','Workspace')"><div v-for="group in navGroups" :key="group.en" class="nav-group"><div class="nav-caption">{{tr(group.ar,group.en)}}</div><RouterLink v-for="m in group.items" :key="m.key" :to="'/'+m.key" :aria-label="tr(m.ar,m.en)" :title="tr(m.ar,m.en)" :class="{selected:selectedModule(m)}"><component :is="icons[m.icon] || icons.Circle" :size="18" aria-hidden="true"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></div></nav>
+   <div class="sidebar-foot"><icons.Shield :size="16"/><span>{{tr('مساحة عمل أمنية محلية','Local security workspace')}}</span></div>
   </aside>
   <div class="main">
    <header class="topbar">
-    <button class="icon-button menu-toggle" @click="matchMediaMobile()?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')"><icons.Menu/></button>
+    <button class="icon-button menu-toggle" @click="matchMediaMobile()?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')" aria-controls="workspace-navigation" :aria-expanded="mobile || !collapsed"><icons.Menu/></button>
     <div class="breadcrumb">MCP Sentinel <span>/</span> {{title(route.meta.key || '')}}</div>
     <div class="top-actions">
      <button @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
