@@ -2,3 +2,5 @@
 .demo-banner{background:color-mix(in srgb,var(--warn) 9%,var(--surface));border:1px solid color-mix(in srgb,var(--warn) 45%,var(--border));padding:10px 14px;border-radius:8px;color:var(--warn);font-size:12px;line-height:1.7}.page-header .toolbar{max-width:100%}.table-wrap:focus-within{outline:1px solid var(--accent)}
 
 .page-size{display:flex;align-items:center;gap:6px}.page-size select{padding:6px;width:auto}.diff-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.diff-grid h3{margin-bottom:8px}.diff-grid>div{min-width:0}.pagination{flex-wrap:wrap}@media(max-width:600px){.diff-grid{grid-template-columns:1fr}}
+
+[dir=rtl] .sidebar nav a.selected{box-shadow:inset -3px 0 var(--accent)}.panel[inert]{opacity:.65}.table-wrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}.detail-value,.detail-item pre{user-select:text}.modal h2{overflow-wrap:anywhere}.metric{border-inline-start:3px solid var(--border)}.modal .actions{position:sticky;bottom:0;background:var(--surface);padding-block:8px}.modal-backdrop{overscroll-behavior:contain}.status{max-width:100%}.topbar .account-link{min-width:0}.toast button{margin-inline-start:10px}

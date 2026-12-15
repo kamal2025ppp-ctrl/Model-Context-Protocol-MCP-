@@ -7,10 +7,12 @@ import { session, can, logout } from './api'
 import { modules, title } from './routes'
 import { tr, lang, theme } from './i18n'
 const route=useRoute(), router=useRouter(), collapsed=ref(false), mobile=ref(false), error=ref('')
+const matchMediaMobile=()=>window.matchMedia('(max-width:780px)').matches
 const nav=computed(()=>modules.filter(x=>can(...x.permissions)))
 watch(()=>session.user, v=>{if(!v && route.path!=='/login')router.replace('/login')})
 watch(()=>route.fullPath,()=>{mobile.value=false;error.value=''})
-async function signOut(){try{await logout();router.replace('/login')}catch(e){error.value=e.message}}
+const signOutBusy=ref(false)
+async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{await logout();router.replace('/login')}catch(e){error.value=e.message}finally{signOutBusy.value=false}}
 </script>
 <template>
  <RouterView v-if="route.path==='/login' || !session.user"/>
@@ -19,18 +21,18 @@ async function signOut(){try{await logout();router.replace('/login')}catch(e){er
   <aside class="sidebar" :class="{mobile}">
    <div class="brand"><div class="logo"><icons.ShieldCheck :size="28"/></div><div class="brand-text"><strong>MCP Sentinel</strong><small>ZERO TRUST GATEWAY</small></div></div>
    <div class="nav-caption">{{tr('مساحة العمل','WORKSPACE')}}</div>
-   <nav><RouterLink v-for="m in nav" :key="m.key" :to="'/'+m.key" :class="{selected:route.path.startsWith('/'+m.key)}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
+   <nav><RouterLink v-for="m in nav" :key="m.key" :to="'/'+m.key" :aria-label="tr(m.ar,m.en)" :title="tr(m.ar,m.en)" :class="{selected:route.path.startsWith('/'+m.key)}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
    <div class="sidebar-foot"><icons.Shield :size="16"/><span>Local security workspace</span></div>
   </aside>
   <div class="main">
    <header class="topbar">
-    <button class="icon-button menu-toggle" @click="mobile=!mobile;collapsed=!collapsed" :aria-label="tr('القائمة','Menu')"><icons.Menu/></button>
+    <button class="icon-button menu-toggle" @click="matchMediaMobile()?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')"><icons.Menu/></button>
     <div class="breadcrumb">MCP Sentinel <span>/</span> {{title(route.meta.key || '')}}</div>
     <div class="top-actions">
      <button @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
      <button class="icon-button" @click="theme=theme==='dark'?'light':'dark'" :aria-label="tr('المظهر','Theme')"><component :is="theme==='dark'?icons.Sun:icons.Moon" :size="18"/></button>
      <RouterLink class="account-link" to="/account"><span class="avatar">{{session.user.display_name?.slice(0,1)}}</span><span><b>{{session.user.display_name}}</b><small>{{session.user.role}}</small></span></RouterLink>
-     <button class="icon-button" @click="signOut" :aria-label="tr('تسجيل الخروج','Sign out')"><icons.LogOut :size="18"/></button>
+     <button class="icon-button" @click="signOut" :disabled="signOutBusy" :aria-label="tr('تسجيل الخروج','Sign out')"><icons.LogOut :size="18"/></button>
     </div>
    </header>
    <main class="content"><div v-if="session.demo" class="demo-banner"><strong>{{tr("بيئة اختبار معزولة","Isolated test environment")}}</strong> · {{tr("سجلات تاريخية اصطناعية + عمليات حقيقية عبر السيرفر. ليست قياسات إنتاجية.","Synthetic historical records plus live API operations. Not production metrics.")}}</div><div v-if="error" class="alert bad">{{error}}</div><RouterView :key="route.fullPath"/></main>

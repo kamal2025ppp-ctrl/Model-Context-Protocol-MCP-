@@ -223,9 +223,23 @@ def export(
     end: Time = None,
     event_code: Code = None,
     call_id: CallId = None,
+    user_id: Identifier = None,
+    agent_id: Identifier = None,
+    outcome: Code = None,
 ):
     with authorized_session(request, "reports.export") as (db, _):
-        result = logs.audit(db, offset, limit, start, end, event_code=event_code, call_id=call_id)
+        result = logs.audit(
+            db,
+            offset,
+            limit,
+            start,
+            end,
+            event_code=event_code,
+            call_id=call_id,
+            user_id=user_id,
+            agent_id=agent_id,
+            outcome=outcome,
+        )
         return JSONResponse(
             result, headers={"Content-Disposition": 'attachment; filename="sentinel-audit.json"'}
         )

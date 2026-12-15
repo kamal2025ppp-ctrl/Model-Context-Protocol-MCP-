@@ -24,7 +24,7 @@ export const listConfig={
  audit:{cols:auditCols,filters:[...dateFields,field('user_id','number'),field('agent_id','number'),field('call_id'),field('event_code'),field('outcome')]},
  discovery:{cols:['id','name','public_name','server_id','status','created_at'],filters:[field('server_id','number'),field('status','select',toolStates),field('search')]},
  reports:{cols:['id','name','calls','allowed','denied','requires_approval','succeeded','blocked'],filters:dateFields},
- account:{cols:['id','expires_at','revoked_at','active'],filters:[]}
+ account:{cols:['id','expires_at','revoked_at','active','current'],filters:[]}
 }
 export const tabNames={
  dashboard:[],users:[['users','المستخدمون','Users'],['roles','الأدوار','Roles'],['permissions','الصلاحيات','Permissions']],
