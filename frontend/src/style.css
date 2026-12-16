@@ -356,3 +356,53 @@ html[data-theme=light]{--nav-active:#d9ebdf;--nav-marker:#236b45}
 @media(max-width:1350px){.soc-overview{grid-column:span 12}.soc-signals,.soc-tools{grid-column:span 6}.soc-signals .ring-summary-layout,.dashboard-grid .decision-panel .ring-summary-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:1050px){.soc-overview{grid-column:1/-1}.soc-signals,.soc-tools,.dashboard-grid .activity-events,.dashboard-grid .decision-panel,.soc-servers,.soc-approvals{grid-column:span 12}.soc-timeline{grid-column:1/-1}}
 @media(max-width:780px){.dashboard-grid{grid-template-columns:minmax(0,1fr)}.dashboard-grid>section,.dashboard-grid .activity-events,.dashboard-grid .decision-panel,.dashboard-grid .status-panel{grid-column:1/-1}.soc-overview .dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.soc-signals .ring-summary-layout,.dashboard-grid .decision-panel .ring-summary-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.timeline-row{grid-template-columns:10px minmax(0,1fr) minmax(0,1fr)}.timeline-row small{grid-column:3}.soc-operational .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Human approval: restrained semantic color, explicit review actions and live expiry. */
+.approval-summary{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.approval-filter,.approval-review,.approval-state{--state:var(--muted)}
+.approval-filter.pending,.approval-review.pending,.approval-state.pending{--state:var(--warn)}
+.approval-filter.approved,.approval-review.approved,.approval-state.approved{--state:var(--good)}
+.approval-filter.rejected,.approval-review.rejected,.approval-state.rejected{--state:var(--bad)}
+.approval-filter.consumed,.approval-review.consumed,.approval-state.consumed{--state:#a9c5d7}
+.approval-filter.invalidated,.approval-review.invalidated,.approval-state.invalidated{--state:var(--bad)}
+html[data-theme=light] .approval-filter.consumed,html[data-theme=light] .approval-review.consumed,html[data-theme=light] .approval-state.consumed{--state:#356078}
+.approval-filter{display:grid;justify-items:start;justify-content:stretch;text-align:start;gap:5px;min-width:0;padding:11px 13px;border-block-start:2px solid var(--state);background:var(--surface);transition:background .15s,border-color .15s}
+.approval-filter:hover:not(:disabled),.approval-filter[aria-pressed=true]{background:color-mix(in srgb,var(--state) 10%,var(--surface));border-color:var(--state)}
+.approval-filter-label,.approval-state{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--state)}
+.approval-indicator{width:7px;height:7px;border-radius:50%;background:currentColor;flex:none}
+.approval-filter strong{font-size:27px;line-height:1.25;color:var(--state)}
+.approval-filter small{color:var(--muted);font-size:10px}
+.approval-review{border-inline-start:3px solid var(--state);padding:18px;gap:16px}
+.approval-review-heading{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.approval-review-icon{width:44px;height:44px;display:grid;place-items:center;flex:none;color:var(--state);background:color-mix(in srgb,var(--state) 12%,var(--surface));border:1px solid color-mix(in srgb,var(--state) 36%,var(--border));border-radius:6px}
+.approval-review-title{flex:1;min-width:0}
+.approval-review-title small,.approval-review-title p{color:var(--muted);font-size:12px}
+.approval-review-title h2{overflow-wrap:anywhere;margin:3px 0}
+.approval-state{padding:6px 10px;border:1px solid color-mix(in srgb,var(--state) 40%,var(--border));background:color-mix(in srgb,var(--state) 10%,var(--surface));border-radius:4px;font-weight:650}
+.approval-expiry{display:grid;gap:8px;padding:10px 12px;border:1px solid var(--line);background:var(--surface2);border-radius:4px;color:var(--warn)}
+.approval-expiry.urgent{color:var(--bad)}
+.approval-expiry>div:first-child{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.approval-expiry>div:first-child span{display:flex;align-items:center;gap:6px;font-size:12px}
+.approval-expiry strong{font-size:20px;font-variant-numeric:tabular-nums}
+.approval-progress{height:5px;background:var(--surface3);border-radius:2px;overflow:hidden}
+.approval-progress span{height:100%;display:block;background:currentColor;transition:width .3s linear}
+.approval-review-context{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border:1px solid var(--line);border-radius:4px}
+.approval-review-context>div{display:grid;gap:5px;padding:10px 12px;min-width:0;border-inline-end:1px solid var(--line)}
+.approval-review-context>div:last-child{border-inline-end:0}
+.approval-review-context small{color:var(--muted)}
+.approval-review-context strong{font-weight:600;overflow-wrap:anywhere}
+.approval-decision-footer{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;border-block-start:1px solid var(--line);padding-block-start:12px}
+.approval-decision-footer p{flex:1 1 240px;color:var(--muted);font-size:12px}
+.approval-decision-actions{display:flex;flex-wrap:wrap;gap:8px}
+.approval-action{--action:var(--good);min-height:39px;padding:8px 15px;border:1px solid var(--action);background:color-mix(in srgb,var(--action) 12%,var(--surface));color:var(--action);font-weight:650}
+.approval-action.reject{--action:var(--bad)}
+.approval-action.revoke{--action:var(--warn)}
+.approval-action:hover:not(:disabled),.approval-action:active:not(:disabled){background:var(--action);color:var(--bg);border-color:var(--action)}
+.approval-action:focus-visible{outline-color:var(--action)}
+.approval-dialog.approve{border-block-start:3px solid var(--good)}
+.approval-dialog.reject{border-block-start:3px solid var(--bad)}
+.approval-dialog.revoke{border-block-start:3px solid var(--warn)}
+.approval-table .status{min-width:70px}
+.approval-details{gap:10px}
+@media(max-width:1200px){.approval-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.approval-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.approval-review{padding:12px;gap:12px}.approval-review-context{grid-template-columns:minmax(0,1fr)}.approval-review-context>div{border-inline-end:0;border-block-end:1px solid var(--line)}.approval-review-context>div:last-child{border-block-end:0}.approval-decision-actions{width:100%}.approval-decision-actions button{flex:1}.approval-state{max-width:100%}}
