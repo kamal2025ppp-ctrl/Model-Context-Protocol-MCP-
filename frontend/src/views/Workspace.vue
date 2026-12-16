@@ -237,17 +237,34 @@ const activityEntries=computed(()=>Object.entries(extras.value.activity||{}).sor
 const reportMetrics=computed(()=>reportSummary.value?reportScalars(data.value):[])
 const reportGroups=computed(()=>reportSummary.value?reportSections(data.value):[])
 const pdfBusy=ref(false)
+const pdfPreview=ref(null),pdfFrame=ref(null),pdfDialog=ref(null)
+let pdfReturnFocus=null
+function closePDF(){
+ pdfPreview.value=null
+ nextTick(()=>pdfReturnFocus?.isConnected&&pdfReturnFocus.focus())
+}
+function printPDF(){pdfFrame.value?.contentWindow?.focus();pdfFrame.value?.contentWindow?.print()}
+function pdfKeys(e){
+ if(e.key==='Escape'){e.preventDefault();closePDF()}
+ if(e.key==='Tab'){
+  const buttons=[...pdfDialog.value.querySelectorAll('button:not(:disabled),iframe')]
+  if(e.shiftKey&&document.activeElement===buttons[0]){e.preventDefault();buttons.at(-1)?.focus()}
+  else if(!e.shiftKey&&document.activeElement===buttons.at(-1)){e.preventDefault();buttons[0]?.focus()}
+ }
+}
 async function exportPDF(){
  if(pdfBusy.value||loading.value||!data.value||!can('reports.export'))return
- const popup=window.open('','_blank')
- if(!popup){error.value=tr('اسمح بالنوافذ المنبثقة لتصدير PDF.','Allow pop-ups to export PDF.');return}
-  popup.document.body.textContent=tr('جار تجهيز التقرير…','Preparing report…')
- pdfBusy.value=true
- const kind=tab.value,window=data.value.period,language=lang.value,demo=session.demo
+ pdfBusy.value=true;error.value=''
+ const kind=tab.value,period=data.value.period,language=lang.value,demo=session.demo
+ pdfReturnFocus=document.activeElement
  try{
-  const payload=await api('/reports/export',{query:{kind,start:window?.start,end:window?.end,offset:0,limit:1000}})
-  if(!popup.closed){populatePrintReport(popup.document,payload,{kind,demo,language});popup.opener=null}
- }catch(e){if(!popup.closed)popup.close();error.value=e.message}
+  const payload=await api('/reports/export',{query:{kind,start:period?.start,end:period?.end,offset:0,limit:1000}})
+  // Use an inert document for serialization; the frame contains no executable scripts.
+  const doc=document.implementation.createHTMLDocument('')
+  populatePrintReport(doc,payload,{kind,demo,language,embedded:true})
+  pdfPreview.value='<!doctype html>'+doc.documentElement.outerHTML
+  await nextTick();pdfDialog.value?.focus()
+ }catch(e){error.value=e.message}
  finally{pdfBusy.value=false}
 }
 function reportDistribution(values){return [{label:tr('العدد','Count'),data:Object.values(values),backgroundColor:Object.keys(values).map(k=>reportPalette[reportColor(k)]),borderWidth:0}]}
@@ -346,4 +363,5 @@ onBeforeUnmount(()=>{controller?.abort();clearInterval(timer);clearInterval(tick
  <section v-if="key==='definition'&&tab==='compare'" class="panel"><p>{{tr('اختر معرف تعريف سابق لنفس الأداة لعرض الحقول المتغيرة.','Select a previous definition ID for the same tool.')}}</p><button @click="compareDefinition" data-action="violet"><Search :size="16" aria-hidden="true"/>{{tr('مقارنة','Compare')}}</button></section>
 </template>
 <Teleport to="body"><div v-if="modal" class="modal-backdrop" @click.self="closeModal"><section ref="dialogRef" class="modal" :data-module="key" :data-tone="modal.options.actionTone||'blue'" :aria-busy="saving" :class="modal.options.approvalAction?'approval-dialog '+modal.options.approvalAction:modal.options.eventAction?'event-dialog '+modal.options.eventAction:''" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="modal-title" @keydown="dialogKeys"><header><h2 id="modal-title"><ShieldCheck :size="20" aria-hidden="true"/>{{modal.title}}</h2><button @click="closeModal" :disabled="saving" aria-label="Close" data-action="neutral"><X :size="18"/></button></header><p v-if="modal.options.description&&!modal.options.done" class="muted">{{modal.options.description}}</p><form @submit.prevent="submitModal"><FieldInput v-for="f in modal.fields" :key="f.key" :field="f" v-model="modal.values[f.key]" :disabled="saving"/><div v-if="modalError" class="alert bad" role="alert">{{modalError}}</div><template v-if="modal.options.done&&modal.result&&modal.options.comparison"><p>{{tr("الحقول المتغيرة","Changed fields")}}: {{modal.result.changed_fields.join(", ")||"—"}}</p><div class="diff-grid"><div><h3>{{tr("التعريف السابق","Previous definition")}}</h3><pre dir="ltr">{{JSON.stringify(modal.result.previous,null,2)}}</pre></div><div><h3>{{tr("التعريف الحالي","Current definition")}}</h3><pre dir="ltr">{{JSON.stringify(modal.result.current,null,2)}}</pre></div></div></template><Details v-else-if="modal.options.done&&modal.result" :value="modal.result"/><button v-if="modal.result?.credential" type="button" @click="copyCredential" data-action="info"><Copy :size="16" aria-hidden="true"/>{{tr('نسخ الاعتماد','Copy credential')}}</button><div class="actions"><button type="button" @click="closeModal" :disabled="saving" data-action="neutral"><X :size="16" aria-hidden="true"/>{{tr('إغلاق','Close')}}</button><button v-if="!modal.options.done" type="submit" class="primary" :data-action="modal.options.approvalAction||modal.options.eventAction?undefined:(modal.options.actionTone||'blue')" :aria-busy="saving" :class="modal.options.approvalAction?'approval-action '+modal.options.approvalAction:modal.options.eventAction?'event-action '+modal.options.eventAction:''" :disabled="saving"><RefreshCw v-if="saving" class="button-spinner" :size="16" aria-hidden="true"/><CheckCircle2 v-else :size="16" aria-hidden="true"/>{{saving?tr('جار التنفيذ…','Working…'):tr('تأكيد','Confirm')}}</button></div></form></section></div></Teleport>
+<Teleport to="body"><div v-if="pdfPreview" class="modal-backdrop" @click.self="closePDF"><section ref="pdfDialog" class="modal pdf-preview" data-module="reports" data-tone="blue" role="dialog" aria-modal="true" aria-labelledby="pdf-preview-title" tabindex="-1" @keydown="pdfKeys"><header><h2 id="pdf-preview-title"><FileDown :size="20" aria-hidden="true"/>{{tr('معاينة تقرير PDF','PDF report preview')}}</h2><button data-action="neutral" @click="closePDF" :aria-label="tr('إغلاق المعاينة','Close preview')"><X :size="18"/></button></header><iframe ref="pdfFrame" class="pdf-frame" :title="tr('مستند التقرير','Report document')" :srcdoc="pdfPreview" sandbox="allow-same-origin allow-modals"></iframe><div class="actions pdf-actions"><button data-action="neutral" @click="closePDF">{{tr('إغلاق','Close')}}</button><button data-action="success" @click="printPDF"><FileDown :size="16" aria-hidden="true"/>{{tr('طباعة / حفظ PDF','Print / Save PDF')}}</button></div></section></div></Teleport>
 </template>

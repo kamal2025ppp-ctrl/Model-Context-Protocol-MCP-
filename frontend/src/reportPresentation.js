@@ -30,7 +30,7 @@ export function reportNote(kind){
  return kind==='performance'?tr('زمن المعالجة المسجل يشمل تنفيذ الأداة عند الاقتضاء؛ وليس قياسًا مستقلًا لزمن البوابة.','Recorded processing includes upstream execution where applicable; it is not isolated gateway overhead.'):kind==='security'?tr('عدد الأحداث لا يعني عدد هجمات مؤكدة.','Event counts do not represent confirmed attacks.'):kind==='decisions'?tr('السماح لا يعني نجاح التنفيذ. نسبة الرفض من إجمالي الاستدعاءات.','Allow does not imply successful execution. Denial rate is based on all recorded calls.'):''
 }
 // All report values are inserted as text nodes, never HTML. No remote fonts or services.
-export function populatePrintReport(doc,payload,{kind,demo,language}){
+export function populatePrintReport(doc,payload,{kind,demo,language,embedded=false}){
  doc.documentElement.lang=language;doc.documentElement.dir=language==='ar'?'rtl':'ltr'
  doc.title='MCP Sentinel — '+tr(...reportNames[kind])
  const style=doc.createElement('style')
@@ -54,8 +54,10 @@ export function populatePrintReport(doc,payload,{kind,demo,language}){
  doc.head.replaceChildren(style)
  const body=doc.body;body.replaceChildren()
  const el=(tag,parent,text,cls)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;parent.append(node);return node}
- const actions=el('div',body,undefined,'print-actions')
- const print=el('button',actions,tr('طباعة / حفظ PDF','Print / Save PDF'));print.type='button';print.onclick=()=>doc.defaultView.print()
+ if(!embedded){
+  const actions=el('div',body,undefined,'print-actions')
+  const print=el('button',actions,tr('طباعة / حفظ PDF','Print / Save PDF'));print.type='button';print.onclick=()=>doc.defaultView.print()
+ }
  const header=el('header',body)
  el('div',header,'MCP SENTINEL','brand');el('h1',header,tr(...reportNames[kind]))
  el('p',header,tr('تاريخ الإنشاء: ','Generated: ')+new Date().toISOString(),'meta')
