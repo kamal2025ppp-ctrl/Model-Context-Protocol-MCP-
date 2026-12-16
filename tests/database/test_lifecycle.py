@@ -152,9 +152,7 @@ def test_operator_role_upgrade_preserves_existing_references(tmp_path):
     with closing(connect(tmp_path / "old.sqlite3")) as db:
         assert migrate(db, directory) == list(range(1, 9))
         db.execute("INSERT INTO roles VALUES (7,'SYSTEM_ADMIN','Administrator')")
-        db.execute(
-            "INSERT INTO users VALUES (1,7,'legacy','Legacy','test-hash',1,'2026-01-01')"
-        )
+        db.execute("INSERT INTO users VALUES (1,7,'legacy','Legacy','test-hash',1,'2026-01-01')")
         assert migrate(db) == [9]
         assert db.execute("SELECT role_id FROM users WHERE id=1").fetchone()[0] == 7
         assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1

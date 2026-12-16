@@ -313,9 +313,14 @@ def test_operator_can_operate_but_not_administer_servers(registry_client):
     assert client.post(server + "/connect", headers=headers(client)).status_code == 200
     assert client.post(server + "/test", headers=headers(client)).status_code == 200
     assert client.post(server + "/disconnect", headers=headers(client)).status_code == 200
-    assert client.patch(server, headers=headers(client), json={"is_enabled": False}).status_code == 403
-    assert client.post(
-        url, headers=headers(client), json={"name": "Other", "profile_key": "fixture"}
-    ).status_code == 403
+    assert (
+        client.patch(server, headers=headers(client), json={"is_enabled": False}).status_code == 403
+    )
+    assert (
+        client.post(
+            url, headers=headers(client), json={"name": "Other", "profile_key": "fixture"}
+        ).status_code
+        == 403
+    )
     for path in ("/users", "/agents", "/policies", "/approvals", "/audit", "/dashboard/overview"):
         assert client.get(PREFIX + path).status_code == 403
