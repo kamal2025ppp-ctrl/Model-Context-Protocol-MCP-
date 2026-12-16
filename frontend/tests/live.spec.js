@@ -213,6 +213,17 @@ test('approver has only approved routes and can review a real pending approval',
 test('auditor exports an actual report without administrative mutation access',async({page})=>{
  await signIn(page,'demo-auditor')
  await visit(page,'/reports')
+ await expect(page.locator('.report-overview')).toBeVisible()
+ await expect(page.locator('.report-period')).toContainText('UTC')
+ const popupPromise=page.waitForEvent('popup')
+ await page.getByRole('button',{name:'Export PDF',exact:true}).click()
+ const printPage=await popupPromise
+ await expect(printPage.getByRole('heading',{name:'Security report',exact:true})).toBeVisible()
+ await expect(printPage.getByRole('button',{name:'Print / Save PDF'})).toBeVisible()
+ await expect(printPage.locator('table').first()).toBeVisible()
+ const pdf=await printPage.pdf({format:'A4',printBackground:true})
+ expect(pdf.subarray(0,5).toString()).toBe('%PDF-')
+ await printPage.close()
  await page.screenshot({path:'test-results/05-reports.png',fullPage:true})
  await page.getByRole('button',{name:'Export',exact:true}).click()
  const download=page.waitForEvent('download')

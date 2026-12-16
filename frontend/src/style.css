@@ -646,3 +646,26 @@ button.decision-filter:focus-visible{outline-color:var(--decision-color)}
 @media(max-width:780px){.decision-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.decision-filter{padding:10px}.decision-filter strong{font-size:26px}}
 @media(max-width:480px){.shell[data-module=decisions] .content>.decision-distribution .ring-summary-layout{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.decision-filter{transition:none}}
+
+/* Reports: real time windows, semantic metrics, and accessible PDF action. */
+.report-overview{gap:14px}
+.report-live{font-size:11px;color:var(--ui-cyan);background:var(--ui-cyan-bg);border:1px solid var(--ui-cyan);padding:4px 8px;border-radius:4px}
+.report-period{display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:12px;color:var(--muted);padding:9px 11px;background:var(--surface2);border-radius:4px}
+.report-period b{font-weight:500;color:var(--text);overflow-wrap:anywhere;min-width:0}
+.report-note{padding:9px 12px;border-inline-start:3px solid var(--ui-amber);background:var(--ui-amber-bg);color:var(--ui-amber);font-size:12px}
+.report-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:8px}
+.report-metric{--report-color:var(--ui-neutral);--report-bg:var(--ui-neutral-bg);background:var(--report-bg);color:var(--report-color);border:1px solid var(--report-color);border-block-start-width:3px;border-radius:4px;padding:12px;display:grid;gap:6px;min-width:0}
+.report-metric span{font-size:12px;color:var(--text)}
+.report-metric strong{font-size:28px;font-weight:700;overflow-wrap:anywhere}
+.report-red{--report-color:var(--ui-red);--report-bg:var(--ui-red-bg)}
+.report-green{--report-color:var(--ui-green);--report-bg:var(--ui-green-bg)}
+.report-amber{--report-color:var(--ui-amber);--report-bg:var(--ui-amber-bg)}
+.report-blue{--report-color:var(--ui-blue);--report-bg:var(--ui-blue-bg)}
+.report-cyan{--report-color:var(--ui-cyan);--report-bg:var(--ui-cyan-bg)}
+.report-violet{--report-color:var(--ui-violet);--report-bg:var(--ui-violet-bg)}
+.report-metric:hover{background:color-mix(in srgb,var(--report-color) 18%,var(--report-bg))}
+.report-charts .ring-legend-row{padding:6px 3px;border-radius:3px}
+.report-charts .ring-legend-row:hover{background:var(--surface3)}
+.shell[data-module=reports] .content .toolbar .report-pdf-button{color:white;background:#be123c;border-color:#be123c;font-weight:700}
+.shell[data-module=reports] .content .toolbar .report-pdf-button:hover:not(:disabled){color:white;background:#9f1239;border-color:#fb7185}
+@media(max-width:480px){.report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.report-metric{padding:8px}.report-metric strong{font-size:22px}}
