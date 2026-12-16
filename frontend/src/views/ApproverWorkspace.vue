@@ -3,7 +3,7 @@ import { computed, ref, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { Clock3, CheckCircle2, XCircle, RotateCcw, ShieldCheck, Bell, RefreshCw, ArrowRight, ClipboardList } from 'lucide-vue-next'
 import { api, session } from '../api'
-import { tr, format } from '../i18n'
+import { tr, format, errorText } from '../i18n'
 import DataTable from '../components/DataTable.vue'
 const route=useRoute(),router=useRouter(),key=route.meta.key
 const loading=ref(false),error=ref(''),stats=ref(null),pending=ref(null),history=ref(null),offset=ref(0),limit=ref(25),updated=ref('')
@@ -20,7 +20,7 @@ async function load(){
   else if(isHistory){const h=await get('/approvals/my-decisions',{offset:offset.value,limit:limit.value});if(active)history.value=h}
   else{const p=await get('/approvals',{status:'PENDING',offset:offset.value,limit:limit.value});if(active)pending.value=p}
   if(active)updated.value=new Date().toLocaleTimeString()
- }catch(e){if(active&&e.name!=='AbortError')error.value=e.message}
+ }catch(e){if(active&&e.name!=='AbortError')error.value=errorText(e)}
  finally{if(active)loading.value=false}
 }
 function changePage(v){offset.value=v;load()}

@@ -1,4 +1,4 @@
-import { format, label, tr } from './i18n'
+import { format, label, tr, utcTime } from './i18n'
 
 export const reportNames={
  security:['التقرير الأمني','Security report'],
@@ -37,7 +37,7 @@ export function populatePrintReport(doc,payload,{kind,demo,language,embedded=fal
  style.textContent=`
  @page{size:A4;margin:15mm}
  *{box-sizing:border-box}
- body{font:13px/1.65 "IBM Plex Sans Arabic","Segoe UI",Tahoma,Arial,sans-serif;color:#18242a;background:#fff;margin:0;padding:20px}
+ body{font:13px/1.7 "Noto Sans Arabic","IBM Plex Sans Arabic",Tahoma,"Segoe UI",Arial,sans-serif;color:#18242a;background:#fff;margin:0;padding:20px}
  h1,h2,h3,p{margin:0 0 8px} h1{font-size:26px} h2{font-size:18px} h3{font-size:15px}
  header{border-bottom:3px solid #0e7490;padding-bottom:14px;margin-bottom:16px}
  .brand{font-weight:700;color:#0e7490;letter-spacing:1px}
@@ -52,6 +52,7 @@ export function populatePrintReport(doc,payload,{kind,demo,language,embedded=fal
  @media print{body{padding:0} .print-actions{display:none} *{print-color-adjust:exact;-webkit-print-color-adjust:exact}}
  `
  doc.head.replaceChildren(style)
+ doc.title='MCP Sentinel — '+tr(...reportNames[kind])
  const body=doc.body;body.replaceChildren()
  const el=(tag,parent,text,cls)=>{const node=doc.createElement(tag);if(text!==undefined)node.textContent=String(text);if(cls)node.className=cls;parent.append(node);return node}
  if(!embedded){
@@ -60,8 +61,8 @@ export function populatePrintReport(doc,payload,{kind,demo,language,embedded=fal
  }
  const header=el('header',body)
  el('div',header,'MCP SENTINEL','brand');el('h1',header,tr(...reportNames[kind]))
- el('p',header,tr('تاريخ الإنشاء: ','Generated: ')+new Date().toISOString(),'meta')
- if(payload.period)el('p',header,tr('الفترة (UTC): ','Period (UTC): ')+format(payload.period.start)+' — '+format(payload.period.end),'meta')
+ el('p',header,tr('تاريخ الإنشاء: ','Generated: ')+utcTime(new Date().toISOString())+' UTC','meta')
+ if(payload.period)el('p',header,tr('الفترة (UTC): ','Period (UTC): ')+utcTime(payload.period.start)+' — '+utcTime(payload.period.end),'meta')
  if(demo)el('p',body,tr('بيئة اختبار معزولة — بيانات تاريخية اصطناعية وعمليات حقيقية؛ ليست قياسات إنتاجية.','Isolated demo — synthetic historical records and live operations; not production metrics.'),'demo')
  const note=reportNote(kind);if(note)el('p',body,note,'notice')
  function table(parent,headers,rows){

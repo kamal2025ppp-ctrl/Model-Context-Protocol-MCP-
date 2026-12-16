@@ -5,7 +5,7 @@ import { ShieldCheck, Shield, Circle, Menu, Sun, Moon, LogOut, LayoutDashboard, 
 const icons={ShieldCheck,Shield,Circle,Menu,Sun,Moon,LogOut,LayoutDashboard,Users,Bot,Server,Wrench,ScanSearch,Activity,ShieldAlert,FileLock2,UserCheck,ClipboardList,ChartNoAxesCombined,Settings,Bell,UserCircle}
 import { session, can, logout } from './api'
 import { modules, approverModules, operatorModules, title } from './routes'
-import { tr, lang, theme } from './i18n'
+import { tr, lang, theme, roleLabel, errorText } from './i18n'
 const route=useRoute(), router=useRouter(), collapsed=ref(false), mobile=ref(false), error=ref('')
 const media=window.matchMedia('(max-width:780px)')
 const isMobile=ref(media.matches)
@@ -19,7 +19,7 @@ const nav=computed(()=> (session.user?.role==='APPROVER'?approverModules:session
 watch(()=>session.user, v=>{if(!v && route.path!=='/login')router.replace('/login')})
 watch(()=>route.fullPath,()=>{mobile.value=false;error.value=''})
 const signOutBusy=ref(false)
-async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{await logout();router.replace('/login')}catch(e){error.value=e.message}finally{signOutBusy.value=false}}
+async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{await logout();router.replace('/login')}catch(e){error.value=errorText(e)}finally{signOutBusy.value=false}}
 </script>
 <template>
  <RouterView v-if="route.path==='/login' || !session.user"/>
@@ -38,7 +38,7 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
     <div class="top-actions">
      <button data-action="info" @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
      <button class="icon-button" data-action="warning" @click="theme=theme==='dark'?'light':'dark'" :aria-label="tr('المظهر','Theme')"><component :is="theme==='dark'?icons.Sun:icons.Moon" :size="18"/></button>
-     <RouterLink class="account-link" to="/account"><span class="avatar">{{session.user.display_name?.slice(0,1)}}</span><span><b>{{session.user.display_name}}</b><small dir="ltr" data-testid="signed-in-username">{{session.user.username}}</small><small data-testid="signed-in-role">{{session.user.role}}</small></span></RouterLink>
+     <RouterLink class="account-link" to="/account"><span class="avatar">{{session.user.display_name?.slice(0,1)}}</span><span><b>{{session.user.display_name}}</b><small dir="ltr" data-testid="signed-in-username">{{session.user.username}}</small><small data-testid="signed-in-role" :data-role="session.user.role">{{roleLabel(session.user.role)}}</small></span></RouterLink>
      <button class="icon-button" data-action="danger" @click="signOut" :disabled="signOutBusy" :aria-label="tr('تسجيل الخروج','Sign out')"><icons.LogOut :size="18"/></button>
     </div>
    </header>

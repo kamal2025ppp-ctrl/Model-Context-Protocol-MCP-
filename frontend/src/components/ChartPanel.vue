@@ -15,7 +15,7 @@ function render(){
  if(!canvas.value||!hasData.value)return
  const css=getComputedStyle(document.documentElement)
  const color=css.getPropertyValue('--muted').trim(),grid=css.getPropertyValue('--line').trim()
- const font={family:css.getPropertyValue('--font').trim(),size:11}
+ const font={family:css.getPropertyValue('--font').trim(),size:12}
  const datasets=props.datasets.map(d=>({...d,borderWidth:props.type==='line'?1.6:isRing.value?0:1,pointRadius:props.type==='line'?1.8:undefined,pointHoverRadius:4,fill:props.type==='line'&&(props.datasets.length===1||props.area&&d.borderColor==='#73b98b')?{target:'origin',above:typeof d.borderColor==='string'&&/^#[0-9a-f]{6}$/i.test(d.borderColor)?d.borderColor+'20':'transparent'}:false,tension:.18}))
  chart=new Chart(canvas.value,{type:props.type||'line',data:{labels:props.labels,datasets},options:{responsive:true,maintainAspectRatio:false,animation:false,cutout:isRing.value?'73%':undefined,layout:{padding:4},interaction:{mode:isRing.value?'nearest':'index',intersect:false},plugins:{legend:{display:!props.summary,position:isRing.value?'bottom':'top',align:'start',rtl:lang.value==='ar',labels:{color,font,usePointStyle:true,pointStyle:'circle',boxWidth:7,boxHeight:7,padding:12}},tooltip:{rtl:lang.value==='ar',titleFont:font,bodyFont:font}},scales:isRing.value?undefined:{x:{ticks:{color,font,maxTicksLimit:7,maxRotation:0},grid:{display:false},border:{color:grid}},y:{beginAtZero:true,ticks:{color,font,maxTicksLimit:5,precision:0},grid:{color:grid},border:{display:false}}}}})
 }

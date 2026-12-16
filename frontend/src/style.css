@@ -746,3 +746,32 @@ html body .modal .pdf-actions{padding:12px 18px;border-block-start:1px solid var
 .active-session-card strong{overflow-wrap:anywhere;font-size:18px;color:var(--text)}
 .active-session-card small{color:var(--muted)}
 .active-session-card button{width:100%}
+
+/* Shared typography and readable data presentation; no remote font dependency. */
+:root{--font:"Inter","Segoe UI","Noto Sans",Arial,sans-serif;--mono:"Cascadia Code","Cascadia Mono",Consolas,"Liberation Mono",monospace;font-size:14px;line-height:1.65}
+html[lang=ar]{--font:"Noto Sans Arabic","IBM Plex Sans Arabic",Tahoma,"Segoe UI",Arial,sans-serif;line-height:1.75}
+html[lang=ar] :is(h1,h2,h3,.eyebrow,.nav-caption,.brand strong,.login-hero h1,.metric strong){letter-spacing:normal}
+body,button,input,select,textarea{font-family:var(--font)}
+h1,h2,h3{overflow-wrap:anywhere}
+h1{font-weight:700} h2,h3{font-weight:650}
+.sidebar nav a{font-size:14px;line-height:1.55}
+.account-link small,.workspace-label,.brand small{font-size:11px;line-height:1.5}
+.page-header p,label,.demo-banner,.report-period,.report-note{font-size:13px}
+table{font-size:13px;line-height:1.55} th{font-size:12px}
+td{vertical-align:middle} td bdi{overflow-wrap:anywhere;unicode-bidi:isolate}
+.status{font-size:12px;white-space:normal;line-height:1.45}
+.detail-item{min-width:0;gap:6px}
+.detail-label,.structured-label{font-size:12px;color:var(--muted);font-weight:600}
+.detail-value{font-size:14px;line-height:1.65;overflow-wrap:anywhere;unicode-bidi:isolate;min-width:0}
+.mono,.detail-value.mono{font-family:var(--mono);font-size:12px;line-height:1.6;overflow-wrap:anywhere;unicode-bidi:isolate}
+.structured-value{display:grid;gap:5px;min-width:0}
+.structured-entry{display:grid;grid-template-columns:minmax(85px,.7fr) minmax(0,1fr);align-items:start;gap:8px;padding:5px 0;border-bottom:1px solid var(--line);min-width:0}
+.structured-entry:last-child{border-bottom:0}
+.structured-entry>.structured-value{padding-inline-start:8px;border-inline-start:1px solid var(--border)}
+.structured-array>.structured-entry{display:block}
+.technical-disclosure,.table-disclosure{min-width:0;max-width:100%}
+.technical-disclosure summary,.table-disclosure summary{cursor:pointer;color:var(--accent);font-size:13px;font-weight:600;padding:4px 0}
+.technical-disclosure pre{font-family:var(--mono);font-size:12px;line-height:1.6;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin-block-start:6px}
+.table-disclosure .structured-value{min-width:150px;max-width:360px;padding:6px}
+.ring-legend-row,.soc-list-row,.timeline-row{font-size:12px}
+@media(max-width:600px){.sidebar nav a{font-size:13px}.structured-entry{grid-template-columns:minmax(0,1fr);gap:3px}.detail-value{font-size:13px}}
