@@ -406,3 +406,37 @@ html[data-theme=light] .approval-filter.consumed,html[data-theme=light] .approva
 .approval-details{gap:10px}
 @media(max-width:1200px){.approval-summary{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.approval-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.approval-review{padding:12px;gap:12px}.approval-review-context{grid-template-columns:minmax(0,1fr)}.approval-review-context>div{border-inline-end:0;border-block-end:1px solid var(--line)}.approval-review-context>div:last-child{border-block-end:0}.approval-decision-actions{width:100%}.approval-decision-actions button{flex:1}.approval-state{max-width:100%}}
+
+/* High-contrast approval palette, scoped to approval workflows only. */
+.approval-filter.pending,.approval-review.pending,.approval-state.pending,.approval-status.pending{--state:#fbbf24;--state-bg:#49330b;--state-light:#fff2c2;--state-ink:#784600}
+.approval-filter.approved,.approval-review.approved,.approval-state.approved,.approval-status.approved{--state:#4ade80;--state-bg:#103e27;--state-light:#dcfce7;--state-ink:#166534}
+.approval-filter.rejected,.approval-review.rejected,.approval-state.rejected,.approval-status.rejected{--state:#fb7185;--state-bg:#4a1823;--state-light:#ffe4e6;--state-ink:#9f1239}
+.approval-filter.expired,.approval-review.expired,.approval-state.expired,.approval-status.expired{--state:#cbd5e1;--state-bg:#303b49;--state-light:#e2e8f0;--state-ink:#334155}
+.approval-filter.consumed,.approval-review.consumed,.approval-state.consumed,.approval-status.consumed{--state:#60a5fa;--state-bg:#153761;--state-light:#dbeafe;--state-ink:#1e40af}
+.approval-filter.invalidated,.approval-review.invalidated,.approval-state.invalidated,.approval-status.invalidated{--state:#c084fc;--state-bg:#382052;--state-light:#f3e8ff;--state-ink:#6b21a8}
+.approval-filter{background:var(--state-bg);border:1px solid var(--state);border-block-start-width:4px;min-height:112px}
+.approval-filter-label{color:var(--state);font-size:13px;font-weight:700}
+.approval-filter-label svg{flex:none}
+.approval-filter strong{font-size:30px;font-weight:700}
+.approval-filter small{color:var(--text)}
+.approval-filter:hover:not(:disabled),.approval-filter[aria-pressed=true]{background:color-mix(in srgb,var(--state) 25%,var(--state-bg));border-color:var(--state)}
+.approval-filter[aria-pressed=true]{outline:2px solid var(--state);outline-offset:2px}
+.approval-filter:focus-visible{outline-color:var(--state)}
+.approval-state,.status.approval-status{color:var(--state);background:var(--state-bg);border:1px solid var(--state);font-weight:700}
+.status.approval-status{padding:5px 9px;min-width:86px}
+.approval-review{border-inline-start-width:5px}
+.approval-review-icon{background:var(--state-bg);border-color:var(--state)}
+.approval-expiry{color:#fbbf24;border-color:#b77913;background:#392a10}
+.approval-expiry.urgent{color:#fb7185;border-color:#be3450;background:#421b25}
+.approval-action,.primary.approval-action{--fill:#15803d;--hover:#166534;--focus-action:#4ade80;background:var(--fill);border-color:var(--fill);color:#fff;font-weight:700;min-height:43px;min-width:112px}
+.approval-action.reject,.primary.approval-action.reject{--fill:#be123c;--hover:#9f1239;--focus-action:#fb7185}
+.approval-action.revoke,.primary.approval-action.revoke{--fill:#a04b08;--hover:#78350f;--focus-action:#fbbf24}
+.approval-action:hover:not(:disabled),.primary.approval-action:hover:not(:disabled),.approval-action:active:not(:disabled){background:var(--hover);border-color:var(--focus-action);color:#fff}
+.approval-action:focus-visible{outline-color:var(--focus-action)}
+.approval-dialog.approve{border-block-start:4px solid #4ade80}
+.approval-dialog.reject{border-block-start:4px solid #fb7185}
+.approval-dialog.revoke{border-block-start:4px solid #fbbf24}
+html[data-theme=light] :is(.approval-filter,.approval-review,.approval-state,.approval-status){--state:var(--state-ink);--state-bg:var(--state-light)}
+html[data-theme=light] .approval-expiry{color:#784600;border-color:#b77913;background:#fff2c2}
+html[data-theme=light] .approval-expiry.urgent{color:#9f1239;border-color:#be3450;background:#ffe4e6}
+@media(max-width:600px){.approval-action,.primary.approval-action{min-width:0}.approval-filter{min-height:100px}}
