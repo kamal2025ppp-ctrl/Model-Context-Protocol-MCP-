@@ -615,3 +615,34 @@ html[data-theme=light] .event-closed{--event-color:#166534;--event-bg:#e1f5e8}
 @media(max-width:1150px){.event-summary{grid-template-columns:1fr}}
 @media(max-width:480px){.event-filter{padding:8px 6px;min-height:96px}.event-filter>span{font-size:11px;flex-wrap:wrap}.event-filter strong{font-size:24px}}
 @media(prefers-reduced-motion:reduce){.event-filter{transition:none}}
+
+/* Security decisions: distinct OPA outcomes, not approval lifecycle states. */
+.decision-allow{--decision-color:#4ade80;--decision-bg:#173b2a}
+.decision-deny{--decision-color:#fb7185;--decision-bg:#401e29}
+.decision-require-approval{--decision-color:#fbbf24;--decision-bg:#40300f}
+.decision-pending{--decision-color:#cbd5e1;--decision-bg:#303b49}
+html[data-theme=light] .decision-allow{--decision-color:#166534;--decision-bg:#e1f5e8}
+html[data-theme=light] .decision-deny{--decision-color:#be123c;--decision-bg:#ffe5eb}
+html[data-theme=light] .decision-require-approval{--decision-color:#854d0e;--decision-bg:#fff2ce}
+html[data-theme=light] .decision-pending{--decision-color:#334155;--decision-bg:#e2e8f0}
+.decision-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.decision-filter{display:grid;justify-items:stretch;align-content:start;text-align:start;gap:7px;padding:13px;min-width:0;background:var(--decision-bg);color:var(--decision-color);border:1px solid var(--decision-color);border-block-start-width:4px;border-radius:5px;transition:background .15s,border-color .15s}
+.decision-filter-label{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.decision-filter-label svg{flex:none}
+.decision-filter strong{font-size:32px;line-height:1.2}
+.decision-share{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap;font-size:11px;color:var(--text)}
+.decision-meter{height:5px;background:color-mix(in srgb,var(--decision-color) 20%,var(--decision-bg));overflow:hidden;border-radius:2px}
+.decision-meter span{display:block;height:100%;background:var(--decision-color)}
+button.decision-filter:hover:not(:disabled),button.decision-filter[aria-pressed=true]{background:color-mix(in srgb,var(--decision-color) 20%,var(--decision-bg));border-color:var(--decision-color)}
+button.decision-filter[aria-pressed=true]{outline:2px solid var(--decision-color);outline-offset:2px}
+button.decision-filter:focus-visible{outline-color:var(--decision-color)}
+.status.decision-badge{color:var(--decision-color);background:var(--decision-bg);border:1px solid var(--decision-color);font-weight:700}
+.decision-row td:first-child{border-inline-start:3px solid var(--decision-color)}
+.shell[data-module=decisions] .content .table-wrap tbody tr.decision-row:hover,.shell[data-module=decisions] .content .table-wrap tbody tr.decision-row:focus-within,.shell[data-module=calls] .content .table-wrap tbody tr.decision-row:hover,.shell[data-module=calls] .content .table-wrap tbody tr.decision-row:focus-within,.dashboard-grid .table-wrap tbody tr.decision-row:hover,.dashboard-grid .table-wrap tbody tr.decision-row:focus-within{background:var(--decision-bg)}
+.shell[data-module=decisions] .content .table-wrap .decision-row button.small:hover:not(:disabled),.shell[data-module=calls] .content .table-wrap .decision-row button.small:hover:not(:disabled){color:var(--decision-color);background:var(--decision-bg);border-color:var(--decision-color)}
+.shell[data-module=decisions] .content>.decision-distribution .ring-summary-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);max-width:650px;width:100%;margin-inline:auto}
+.shell[data-module=decisions] .content>.decision-distribution .ring-legend-row{padding:8px 5px;border-radius:3px}
+.shell[data-module=decisions] .content>.decision-distribution .ring-legend-row:hover{background:var(--surface3)}
+@media(max-width:780px){.decision-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.decision-filter{padding:10px}.decision-filter strong{font-size:26px}}
+@media(max-width:480px){.shell[data-module=decisions] .content>.decision-distribution .ring-summary-layout{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.decision-filter{transition:none}}
