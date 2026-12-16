@@ -669,3 +669,48 @@ button.decision-filter:focus-visible{outline-color:var(--decision-color)}
 .shell[data-module=reports] .content .toolbar .report-pdf-button{color:white;background:#be123c;border-color:#be123c;font-weight:700}
 .shell[data-module=reports] .content .toolbar .report-pdf-button:hover:not(:disabled){color:white;background:#9f1239;border-color:#fb7185}
 @media(max-width:480px){.report-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.report-metric{padding:8px}.report-metric strong{font-size:22px}}
+
+/* Shared action system: explicit intent, stable contrast, no layout motion on hover. */
+[data-action],[data-tone]{--btn-fill:#374151;--btn-hover:#1f2937;--btn-edge:#94a3b8}
+:is([data-action=blue],[data-tone=blue]){--btn-fill:#1d4ed8;--btn-hover:#1e40af;--btn-edge:#60a5fa}
+:is([data-action=info],[data-tone=info]){--btn-fill:#0e7490;--btn-hover:#155e75;--btn-edge:#22d3ee}
+:is([data-action=success],[data-tone=success]){--btn-fill:#15803d;--btn-hover:#166534;--btn-edge:#4ade80}
+:is([data-action=danger],[data-tone=danger]){--btn-fill:#be123c;--btn-hover:#9f1239;--btn-edge:#fb7185}
+:is([data-action=warning],[data-tone=warning]){--btn-fill:#92400e;--btn-hover:#78350f;--btn-edge:#fbbf24}
+:is([data-action=violet],[data-tone=violet]){--btn-fill:#7e22ce;--btn-hover:#6b21a8;--btn-edge:#c084fc}
+button:not(.mobile-overlay){transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s,transform .12s;touch-action:manipulation}
+button:not(.mobile-overlay):disabled{opacity:.48;cursor:not-allowed;transform:none}
+button:not(.mobile-overlay):focus-visible{outline:2px solid var(--btn-edge,var(--focus));outline-offset:3px}
+button:not(.mobile-overlay):active:not(:disabled){transform:translateY(1px)}
+button svg{flex:none}
+html body :is(.shell,.modal,.login-page) button[data-action]{background:var(--btn-fill);color:#fff;border:1px solid var(--btn-fill);font-weight:650;min-height:36px;border-radius:5px}
+html body :is(.shell,.modal,.login-page) button[data-action]:hover:not(:disabled){background:var(--btn-hover);color:#fff;border-color:var(--btn-edge);box-shadow:0 0 0 1px var(--btn-edge)}
+html body :is(.shell,.modal,.login-page) button[data-action].small{min-height:29px;padding:4px 8px}
+html body :is(.shell,.modal,.login-page) button[data-action].icon-button{min-height:34px;width:34px;padding:6px}
+html body .shell .content .table-wrap button[data-action]{min-height:29px;white-space:nowrap}
+html body .shell .content .event-row button[data-action]:hover:not(:disabled){background:var(--event-bg);color:var(--event-color);border-color:var(--event-color);box-shadow:none}
+html body .shell .content .decision-row button[data-action]:hover:not(:disabled){background:var(--decision-bg);color:var(--decision-color);border-color:var(--decision-color);box-shadow:none}
+html body .shell .content .tabs button{border-radius:4px 4px 0 0;min-height:42px}
+html body .shell .content .tabs button.active{font-weight:700}
+html body .shell .content .tabs button:focus-visible{outline-color:var(--module-color,var(--focus));outline-offset:-2px}
+html body .modal{padding:0;gap:0;border-radius:8px;box-shadow:0 18px 60px #0005;overflow:auto}
+html body .modal header{position:sticky;top:0;z-index:3;background:var(--surface);padding:15px 18px;gap:12px}
+html body .modal header h2{display:flex;align-items:center;gap:8px;min-width:0}
+html body .modal header h2 svg{flex:none;color:var(--btn-edge,var(--module-color))}
+html body .modal header button{flex:none;min-width:34px;padding:6px}
+html body .modal>p{margin:12px 18px 0;padding:10px 12px;border-inline-start:3px solid var(--btn-edge);background:var(--surface2);border-radius:4px}
+html body .modal>form{padding:16px 18px 0;gap:14px}
+html body .modal>form>.actions{padding:12px 0;border-top:1px solid var(--border);z-index:2;gap:8px}
+html body .modal>form>.actions button{min-height:40px;min-width:95px}
+html body .modal :is(input,select,textarea){transition:border-color .15s,background-color .15s;min-height:40px}
+html body .modal :is(input,select,textarea):focus-visible{border-color:var(--btn-edge);outline:2px solid var(--btn-edge);outline-offset:1px}
+html body .modal .check input{min-height:0}
+html body .modal[data-tone=danger]:not(.approval-dialog):not(.event-dialog){border-block-start-color:#fb7185}
+html body .modal[data-tone=success]:not(.approval-dialog):not(.event-dialog){border-block-start-color:#4ade80}
+html body .modal[data-tone=warning]:not(.approval-dialog):not(.event-dialog){border-block-start-color:#fbbf24}
+html body .modal[data-tone=violet]:not(.approval-dialog):not(.event-dialog){border-block-start-color:#c084fc}
+[dir=rtl] .direction-arrow{transform:scaleX(-1)}
+.button-spinner{animation:button-rotate .8s linear infinite}
+@keyframes button-rotate{to{transform:rotate(360deg)}}
+@media(max-width:600px){html body .modal header{padding:12px}html body .modal>form{padding:12px 12px 0}html body .modal>p{margin:10px 12px 0}html body .modal>form>.actions button{flex:1;min-width:0}html body .shell .content .toolbar button[data-action]{min-height:38px}}
+@media(prefers-reduced-motion:reduce){button:not(.mobile-overlay){transition:none;transform:none!important}.button-spinner{animation:none}}

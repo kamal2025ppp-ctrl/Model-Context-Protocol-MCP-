@@ -214,8 +214,9 @@ test('auditor exports an actual report without administrative mutation access',a
  await signIn(page,'demo-auditor')
  await visit(page,'/reports')
  await expect(page.locator('.report-overview')).toBeVisible()
+ await expect(page.getByRole('button',{name:'Export PDF',exact:true})).toHaveCSS('background-color','rgb(190, 18, 60)')
  await expect(page.locator('.report-period')).toContainText('UTC')
- const popupPromise=page.waitForEvent('popup')
+ const popupPromise=page.context().waitForEvent('page')
  await page.getByRole('button',{name:'Export PDF',exact:true}).click()
  const printPage=await popupPromise
  await expect(printPage.getByRole('heading',{name:'Security report',exact:true})).toBeVisible()
