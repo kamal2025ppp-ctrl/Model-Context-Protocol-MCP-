@@ -287,12 +287,6 @@ html[data-theme=light]{--nav-active:#e3e9e6;--nav-marker:#4b7185}
 .signal-panel,.status-panel{grid-column:span 6;align-content:start}
 .signal-panel .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
 .status-panel .detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(min-width:781px){
- [dir=rtl] .shell{direction:ltr}
- [dir=rtl] .shell>.sidebar,[dir=rtl] .shell>.main{direction:rtl}
- [dir=rtl] .sidebar{border-inline-end:0;border-inline-start:1px solid var(--border)}
- [dir=rtl] .sidebar nav a.selected{box-shadow:inset 3px 0 0 var(--nav-marker)}
-}
 @media(max-width:1200px){
  .dashboard-metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
  .dashboard-metrics .metric{border-bottom:1px solid var(--line)}
@@ -316,3 +310,49 @@ html[data-theme=light]{--nav-active:#e3e9e6;--nav-marker:#4b7185}
  .signal-panel .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media(max-width:480px){.status-panel .detail-grid{grid-template-columns:1fr}}
+
+/* SOC reference v2 — logical RTL/LTR, compact asymmetric operational grid. */
+:root{--sidebar-width:248px;--nav-active:#234b3c;--nav-marker:#83c99a}
+html[data-theme=light]{--nav-active:#d9ebdf;--nav-marker:#236b45}
+.sidebar nav a{min-height:39px}
+.sidebar nav a.selected{box-shadow:none;color:var(--selected-text);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+[dir=rtl] .sidebar nav a.selected{box-shadow:none}
+.sidebar .logo{color:var(--accent)}
+.dashboard-grid{grid-template-columns:repeat(24,minmax(0,1fr));gap:9px;align-items:stretch}
+.dashboard-grid>section{min-width:0;align-content:start}
+.soc-overview{grid-column:span 10;gap:8px}
+.soc-signals{grid-column:span 7;gap:8px}
+.soc-tools{grid-column:span 7;gap:8px}
+.soc-overview .dashboard-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+.soc-overview .metric{padding:7px 6px;text-align:center;border-bottom:0}
+.soc-overview .metric strong{font-size:24px;text-align:center;margin:0 0 5px}
+.soc-overview .headline-label{justify-content:center;flex-wrap:wrap}
+.soc-overview .headline-label span{font-size:11px}
+.soc-overview .chart-panel,.soc-signals .chart-panel{background:none;border:0;padding:0;gap:6px}
+.soc-overview .chart-area{height:150px}
+.soc-signals .ring-summary-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.soc-signals .ring-summary-layout .chart-area{height:126px}
+.soc-signals .ring-legend{display:grid;grid-template-columns:1fr;gap:5px}
+.soc-signals .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+.soc-signals .metric{padding:5px 8px}
+.soc-signals .metric strong{font-size:20px}
+.soc-total{display:grid;gap:3px}.soc-total strong{font-size:29px;line-height:1.15}.soc-total span{font-size:11px;color:var(--muted)}
+.spark-bars{height:38px;display:flex;align-items:end;gap:3px;min-width:0}.spark-bars span{flex:1;background:var(--good);opacity:.8;min-width:0}
+.soc-list-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:9px;align-items:center;border-bottom:1px solid var(--line);padding:5px 0;font-size:12px}.soc-list-row a,.soc-list-row>span{overflow-wrap:anywhere}.soc-list-row small{color:var(--muted)}
+.dashboard-grid .activity-events{grid-column:span 9}
+.dashboard-grid .decision-panel{grid-column:span 7}
+.soc-servers{grid-column:span 8}
+.soc-approvals{grid-column:span 9}
+.soc-timeline{grid-column:span 15}
+.dashboard-grid .activity-calls{grid-column:1/-1}
+.dashboard-grid .status-panel,.soc-operational{grid-column:span 12}
+.soc-operational .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+.soc-servers,.soc-approvals,.soc-timeline{gap:8px;padding:11px}
+.soc-servers th,.soc-servers td,.soc-approvals th,.soc-approvals td{padding:6px 7px}
+.timeline-row{display:grid;grid-template-columns:10px minmax(0,125px) minmax(0,1fr) auto;align-items:center;gap:8px;border-top:1px solid var(--line);padding:7px 0;font-size:12px}
+.timeline-dot{width:7px;height:7px;border-radius:50%;background:var(--good)}.timeline-row time,.timeline-row small{color:var(--muted);font-size:11px}.timeline-row a,.timeline-row span{overflow-wrap:anywhere}
+.dashboard-grid .decision-panel .ring-summary-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.dashboard-grid .decision-panel .ring-legend{grid-template-columns:1fr}
+@media(max-width:1350px){.soc-overview{grid-column:span 12}.soc-signals,.soc-tools{grid-column:span 6}.soc-signals .ring-summary-layout,.dashboard-grid .decision-panel .ring-summary-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:1050px){.soc-overview{grid-column:1/-1}.soc-signals,.soc-tools,.dashboard-grid .activity-events,.dashboard-grid .decision-panel,.soc-servers,.soc-approvals{grid-column:span 12}.soc-timeline{grid-column:1/-1}}
+@media(max-width:780px){.dashboard-grid{grid-template-columns:minmax(0,1fr)}.dashboard-grid>section,.dashboard-grid .activity-events,.dashboard-grid .decision-panel,.dashboard-grid .status-panel{grid-column:1/-1}.soc-overview .dashboard-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.soc-signals .ring-summary-layout,.dashboard-grid .decision-panel .ring-summary-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.timeline-row{grid-template-columns:10px minmax(0,1fr) minmax(0,1fr)}.timeline-row small{grid-column:3}.soc-operational .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}

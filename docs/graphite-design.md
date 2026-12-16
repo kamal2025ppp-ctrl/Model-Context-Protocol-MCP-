@@ -7,3 +7,6 @@ Existing API requests, routes, credentials, database, policies and authorization
 
 ## Reference alignment refinement
 The approved layout is represented by one six-metric headline strip, an activity chart and decision ring with real counts/percentages, adjacent events and tool-call tables, and supporting operational indicators. Remaining metrics, audit activity and charts remain available below. Arabic desktop keeps the reference's left sidebar while content and controls retain RTL direction; mobile retains the logical RTL drawer. No production status or policy-compliance percentage is invented. Existing font stack and dependencies remain unchanged.
+
+## SOC reference v2
+The latest supplied screenshot takes precedence over the previous six-metric strip. Desktop Arabic mirrors the shell to the right; English uses the left. The dashboard uses compact overview, real severity distribution instead of an unsupported risk score, top tools, recent events, decisions, server status, pending approvals and audit timeline. Optional API reads respect existing permissions. No invented production status, hourly history, trend percentages or risk scoring. Browser tests assert both desktop sidebar positions and Arabic phone width.
