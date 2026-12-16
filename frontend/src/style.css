@@ -440,3 +440,12 @@ html[data-theme=light] :is(.approval-filter,.approval-review,.approval-state,.ap
 html[data-theme=light] .approval-expiry{color:#784600;border-color:#b77913;background:#fff2c2}
 html[data-theme=light] .approval-expiry.urgent{color:#9f1239;border-color:#be3450;background:#ffe4e6}
 @media(max-width:600px){.approval-action,.primary.approval-action{min-width:0}.approval-filter{min-height:100px}}
+
+/* Bounded record containers with independently scrolling rows. */
+.table-wrap{max-height:clamp(240px,54dvh,480px);overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.table-wrap thead th{position:sticky;inset-block-start:0;z-index:1;background:var(--surface2);box-shadow:0 1px 0 var(--border)}
+.dashboard-grid .table-wrap{max-height:230px}
+.dashboard-grid .activity-calls .table-wrap{max-height:300px}
+.soc-record-scroll{min-width:0;max-height:190px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--border) var(--surface);scrollbar-gutter:stable}
+.table-wrap:focus-visible,.soc-record-scroll:focus-visible{outline-offset:-2px}
+@media(max-width:780px){.table-wrap{max-height:clamp(220px,48dvh,360px)}.dashboard-grid .table-wrap,.dashboard-grid .activity-calls .table-wrap{max-height:230px}}
