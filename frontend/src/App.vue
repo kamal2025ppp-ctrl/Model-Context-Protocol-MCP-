@@ -38,11 +38,11 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
     <div class="top-actions">
      <button data-action="info" @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
      <button class="icon-button" data-action="warning" @click="theme=theme==='dark'?'light':'dark'" :aria-label="tr('المظهر','Theme')"><component :is="theme==='dark'?icons.Sun:icons.Moon" :size="18"/></button>
-     <RouterLink class="account-link" to="/account"><span class="avatar">{{session.user.display_name?.slice(0,1)}}</span><span><b>{{session.user.display_name}}</b><small>{{session.user.role}}</small></span></RouterLink>
+     <RouterLink class="account-link" to="/account"><span class="avatar">{{session.user.display_name?.slice(0,1)}}</span><span><b>{{session.user.display_name}}</b><small dir="ltr" data-testid="signed-in-username">{{session.user.username}}</small><small data-testid="signed-in-role">{{session.user.role}}</small></span></RouterLink>
      <button class="icon-button" data-action="danger" @click="signOut" :disabled="signOutBusy" :aria-label="tr('تسجيل الخروج','Sign out')"><icons.LogOut :size="18"/></button>
     </div>
    </header>
-   <main class="content"><div v-if="session.demo" class="demo-banner"><strong>{{tr("بيئة اختبار معزولة","Isolated test environment")}}</strong> · {{tr("سجلات تاريخية اصطناعية + عمليات حقيقية عبر السيرفر. ليست قياسات إنتاجية.","Synthetic historical records plus live API operations. Not production metrics.")}}</div><div v-if="error" class="alert bad">{{error}}</div><RouterView :key="route.fullPath"/></main>
+   <main class="content"><div v-if="session.demo" class="demo-banner"><strong>{{tr("بيئة اختبار معزولة","Isolated test environment")}}</strong> · {{tr("سجلات تاريخية اصطناعية + عمليات حقيقية عبر السيرفر. ليست قياسات إنتاجية.","Synthetic historical records plus live API operations. Not production metrics.")}}</div><div v-if="error" class="alert bad">{{error}}</div><RouterView :key="session.user.id+':'+session.user.role+':'+route.fullPath"/></main>
    <footer> MCP Sentinel · {{tr('واجهة مرتبطة بخدمات FastAPI','FastAPI-connected dashboard')}} </footer>
   </div>
  </div>

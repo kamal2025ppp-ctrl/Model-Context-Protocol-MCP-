@@ -741,3 +741,8 @@ html body .modal .pdf-actions{padding:12px 18px;border-block-start:1px solid var
 .operator-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
 .operator-servers .table-wrap{max-height:360px}
 @media(max-width:780px){.operator-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+.active-session-card{display:grid;gap:10px;padding:12px;border:1px solid var(--border);border-radius:5px;background:var(--surface2)}
+.active-session-card strong{overflow-wrap:anywhere;font-size:18px;color:var(--text)}
+.active-session-card small{color:var(--muted)}
+.active-session-card button{width:100%}

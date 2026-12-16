@@ -30,7 +30,14 @@ export const operatorModules = [
  {key:'account',ar:'حسابي',en:'My account',icon:'UserCircle',permissions:[]}
 ]
 export const title = key => { const m=[...modules,...approverModules,...operatorModules].find(x=>x.key===key); return m ? tr(m.ar,m.en) : key==='account'?tr('حسابي','My account'):key==='login'?tr('تسجيل الدخول','Sign in'):key }
-export function home() { if(session.user?.role==='OPERATOR'&&can('servers.operate'))return 'operator-home'; if(session.user?.role==='APPROVER'&&can('approvals.read'))return 'review-home'; if(session.user?.role==='AUDITOR'&&can('audit.read'))return 'audit';return modules.find(x=>can(...x.permissions))?.key || 'account' }
+export function home() {
+ const role=session.user?.role
+ if(role==='OPERATOR')return can('servers.operate')?'operator-home':'account'
+ if(role==='APPROVER')return can('approvals.read')?'review-home':'account'
+ if(role==='AUDITOR')return can('audit.read')?'audit':'account'
+ if(['SYSTEM_ADMIN','SECURITY_ADMIN'].includes(role))return can('dashboard.read')?'dashboard':modules.find(x=>can(...x.permissions))?.key||'account'
+ return 'account'
+}
 const Page=()=>import('./views/Workspace.vue')
 const router=createRouter({history:createWebHashHistory('/ui/'),routes:[
  {path:'/',redirect:()=>'/'+home()},
@@ -46,7 +53,7 @@ const router=createRouter({history:createWebHashHistory('/ui/'),routes:[
  {path:'/:pathMatch(.*)*',component:()=>import('./views/ErrorPage.vue'),meta:{status:404}}
 ]})
 router.beforeEach(to=>{
- if(to.path==='/login') return session.user?'/'+home():true
+ if(to.path==='/login') return true
  if(!session.user) return '/login'
  if(to.meta.operatorOnly && session.user.role!=='OPERATOR') return '/forbidden'
  if(to.meta.approverOnly && session.user.role!=='APPROVER') return '/forbidden'

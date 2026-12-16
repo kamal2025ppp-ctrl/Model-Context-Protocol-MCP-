@@ -308,21 +308,26 @@ def exercise_gateway(app, origin, credential, names):
         client.delete("/mcp", headers=headers).raise_for_status()
 
 
-def upgrade_demo_operator(path: Path):
-    """Narrow the legacy fixture account only in the validated isolated demo."""
+def repair_demo_roles(path: Path):
+    """Restore the documented fixture roles on a validated isolated demo resume."""
     initialize(path)
     with Database(path).session(write=True) as db:
         admin = db.execute(
             """SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id
             WHERE u.username='demo-admin' AND u.is_active=1 AND r.code='SYSTEM_ADMIN'"""
         ).fetchone()
-        operator = db.execute(
-            """SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id
-            WHERE u.username='demo-operator' AND u.display_name='Lab Operator'
-            AND r.code='SYSTEM_ADMIN'"""
-        ).fetchone()
-        if admin and operator:
-            users.update_user(db, admin[0], operator[0], {"role": "OPERATOR"})
+        if admin is None:
+            print("Demo admin is not active; fixture roles were not changed.", flush=True)
+            return
+        for username, _, expected in ACCOUNTS:
+            row = db.execute(
+                """SELECT u.id,r.code FROM users u JOIN roles r ON r.id=u.role_id
+                WHERE u.username=?""",
+                (username,),
+            ).fetchone()
+            if row is not None and row["code"] != expected:
+                users.update_user(db, admin[0], row["id"], {"role": expected})
+                print(f"Restored demo role: {username} -> {expected}", flush=True)
 
 
 def main():
@@ -349,7 +354,7 @@ def main():
         if path.parent != directory or profiles.parent != directory:
             parser.error("Invalid demo path")
         verify_engine(OpaEngine(), trusted_source())
-        upgrade_demo_operator(path)
+        repair_demo_roles(path)
         print("Resuming existing demo; use the password from its initial setup.", flush=True)
     else:
         password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
