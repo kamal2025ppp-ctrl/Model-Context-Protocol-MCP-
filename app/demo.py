@@ -36,7 +36,7 @@ ACCOUNTS = (
     ("demo-security", "Security Operations", "SECURITY_ADMIN"),
     ("demo-approver", "Approval Reviewer", "APPROVER"),
     ("demo-auditor", "Compliance Auditor", "AUDITOR"),
-    ("demo-operator", "Lab Operator", "SYSTEM_ADMIN"),
+    ("demo-operator", "Lab Operator", "OPERATOR"),
 )
 
 
@@ -308,6 +308,23 @@ def exercise_gateway(app, origin, credential, names):
         client.delete("/mcp", headers=headers).raise_for_status()
 
 
+def upgrade_demo_operator(path: Path):
+    """Narrow the legacy fixture account only in the validated isolated demo."""
+    initialize(path)
+    with Database(path).session(write=True) as db:
+        admin = db.execute(
+            """SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id
+            WHERE u.username='demo-admin' AND u.is_active=1 AND r.code='SYSTEM_ADMIN'"""
+        ).fetchone()
+        operator = db.execute(
+            """SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id
+            WHERE u.username='demo-operator' AND u.display_name='Lab Operator'
+            AND r.code='SYSTEM_ADMIN'"""
+        ).fetchone()
+        if admin and operator:
+            users.update_user(db, admin[0], operator[0], {"role": "OPERATOR"})
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True, help="New, unused demo directory")
@@ -332,6 +349,7 @@ def main():
         if path.parent != directory or profiles.parent != directory:
             parser.error("Invalid demo path")
         verify_engine(OpaEngine(), trusted_source())
+        upgrade_demo_operator(path)
         print("Resuming existing demo; use the password from its initial setup.", flush=True)
     else:
         password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)

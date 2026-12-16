@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ShieldCheck, Shield, Circle, Menu, Sun, Moon, LogOut, LayoutDashboard, Users, Bot, Server, Wrench, ScanSearch, Activity, ShieldAlert, FileLock2, UserCheck, ClipboardList, ChartNoAxesCombined, Settings, Bell, UserCircle } from 'lucide-vue-next'
 const icons={ShieldCheck,Shield,Circle,Menu,Sun,Moon,LogOut,LayoutDashboard,Users,Bot,Server,Wrench,ScanSearch,Activity,ShieldAlert,FileLock2,UserCheck,ClipboardList,ChartNoAxesCombined,Settings,Bell,UserCircle}
 import { session, can, logout } from './api'
-import { modules, approverModules, title } from './routes'
+import { modules, approverModules, operatorModules, title } from './routes'
 import { tr, lang, theme } from './i18n'
 const route=useRoute(), router=useRouter(), collapsed=ref(false), mobile=ref(false), error=ref('')
 const media=window.matchMedia('(max-width:780px)')
@@ -15,7 +15,7 @@ function closeMenu(){mobile.value=false;menuToggle.value?.focus()}
 function menuKey(event){if(event.key==='Escape'&&mobile.value)closeMenu()}
 onMounted(()=>{media.addEventListener('change',syncViewport);window.addEventListener('keydown',menuKey)})
 onBeforeUnmount(()=>{media.removeEventListener('change',syncViewport);window.removeEventListener('keydown',menuKey)})
-const nav=computed(()=> (session.user?.role==='APPROVER'?approverModules:modules).filter(x=>!x.permissions.length||can(...x.permissions)))
+const nav=computed(()=> (session.user?.role==='APPROVER'?approverModules:session.user?.role==='OPERATOR'?operatorModules:modules).filter(x=>!x.permissions.length||can(...x.permissions)))
 watch(()=>session.user, v=>{if(!v && route.path!=='/login')router.replace('/login')})
 watch(()=>route.fullPath,()=>{mobile.value=false;error.value=''})
 const signOutBusy=ref(false)
@@ -34,7 +34,7 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
   <div class="main">
    <header class="topbar">
     <button ref="menuToggle" class="icon-button menu-toggle" data-action="neutral" @click="isMobile?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')" aria-controls="workspace-sidebar" :aria-expanded="isMobile?mobile:!collapsed"><icons.Menu/></button>
-    <div class="breadcrumb"><small class="workspace-label">{{session.user.role==='APPROVER'?tr('مساحة مراجعة الطلبات','APPROVAL WORKSPACE'):tr("مركز عمليات الأمن","SECURITY OPERATIONS")}}</small><strong>MCP Sentinel</strong> <span>/</span> {{title(route.meta.key || '')}}</div>
+    <div class="breadcrumb"><small class="workspace-label">{{session.user.role==='OPERATOR'?tr('مساحة التشغيل','OPERATIONS WORKSPACE'):session.user.role==='APPROVER'?tr('مساحة مراجعة الطلبات','APPROVAL WORKSPACE'):tr("مركز عمليات الأمن","SECURITY OPERATIONS")}}</small><strong>MCP Sentinel</strong> <span>/</span> {{title(route.meta.key || '')}}</div>
     <div class="top-actions">
      <button data-action="info" @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
      <button class="icon-button" data-action="warning" @click="theme=theme==='dark'?'light':'dark'" :aria-label="tr('المظهر','Theme')"><component :is="theme==='dark'?icons.Sun:icons.Moon" :size="18"/></button>

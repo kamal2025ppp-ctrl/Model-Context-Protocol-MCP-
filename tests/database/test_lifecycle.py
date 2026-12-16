@@ -25,10 +25,10 @@ def test_connection_settings(database_path):
 
 def test_initialize_and_reinitialize(tmp_path):
     path = tmp_path / "new.sqlite3"
-    assert initialize(path) == list(range(1, 9))
+    assert initialize(path) == list(range(1, 10))
     assert initialize(path) == []
     with closing(connect(path)) as db:
-        assert db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 8
+        assert db.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] == 9
 
 
 def test_seed_only_reference_data(db):
@@ -82,12 +82,12 @@ def test_nested_transaction_rejected(db):
 def test_update_preserves_data(database_path, tmp_path):
     directory = tmp_path / "migrations"
     shutil.copytree(DEFAULT_DIRECTORY, directory)
-    (directory / "009_example.sql").write_text(
+    (directory / "010_example.sql").write_text(
         "CREATE TABLE test_future (id INTEGER PRIMARY KEY);\n", encoding="utf-8"
     )
     with closing(connect(database_path)) as db:
         db.execute("UPDATE system_settings SET value_json='45' WHERE key='retention_days'")
-        assert migrate(db, directory) == [9]
+        assert migrate(db, directory) == [10]
     assert initialize(database_path, directory) == []
     with closing(connect(database_path)) as db:
         value = db.execute(
@@ -142,3 +142,23 @@ def test_backup_and_restore(database_path, tmp_path):
         restore_to_new_database(snapshot, restored)
     with pytest.raises(ValueError):
         backup(database_path, database_path)
+
+
+def test_operator_role_upgrade_preserves_existing_references(tmp_path):
+    directory = tmp_path / "old_migrations"
+    directory.mkdir()
+    for path in sorted(DEFAULT_DIRECTORY.glob("*.sql"))[:8]:
+        shutil.copy2(path, directory / path.name)
+    with closing(connect(tmp_path / "old.sqlite3")) as db:
+        assert migrate(db, directory) == list(range(1, 9))
+        db.execute("INSERT INTO roles VALUES (7,'SYSTEM_ADMIN','Administrator')")
+        db.execute(
+            "INSERT INTO users VALUES (1,7,'legacy','Legacy','test-hash',1,'2026-01-01')"
+        )
+        assert migrate(db) == [9]
+        assert db.execute("SELECT role_id FROM users WHERE id=1").fetchone()[0] == 7
+        assert db.execute("PRAGMA foreign_keys").fetchone()[0] == 1
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        db.execute("INSERT INTO roles VALUES (8,'OPERATOR','Operator')")
+        with pytest.raises(sqlite3.IntegrityError):
+            db.execute("INSERT INTO roles VALUES (9,'UNKNOWN','Unknown')")

@@ -1,6 +1,6 @@
 # User management and fixed RBAC
 
-The backend has four fixed roles: SYSTEM_ADMIN, SECURITY_ADMIN, APPROVER, AUDITOR. The system administrator manages user accounts and sessions and reads role/permission definitions. Role creation/deletion and permission mutation are intentionally not exposed: the approved role matrix is a fixed security boundary. Each future administrative service must use authorized_session (or an equivalent transaction-scoped check). It verifies the current session and permission stored in SQLite, limits grants to the fixed role ceiling, and requires origin and CSRF for writes.
+The backend has five fixed roles: SYSTEM_ADMIN, SECURITY_ADMIN, APPROVER, AUDITOR, OPERATOR. The system administrator manages user accounts and sessions and reads role/permission definitions. Role creation/deletion and permission mutation are intentionally not exposed: the approved role matrix is a fixed security boundary. Each future administrative service must use authorized_session (or an equivalent transaction-scoped check). It verifies the current session and permission stored in SQLite, limits grants to the fixed role ceiling, and requires origin and CSRF for writes.
 
 API paths (prefix /api/v1):
 - GET /users: search, role, active, sort, offset, limit (max 100).
@@ -14,4 +14,6 @@ API paths (prefix /api/v1):
 
 Usernames are normalized to lowercase ASCII and must match the existing bootstrap naming rule. Users are disabled, not deleted. Role changes, username changes and status changes revoke sessions in the same transaction as the account change. The final active system administrator cannot be disabled or demoted. Password changes remain self-service via /auth/change-password; administrator password recovery is not introduced here. Account changes are audited without passwords or raw tokens. Agent-owner disable/revocation enforcement will be part of agent authentication in the next milestone, not a claim about current MCP functionality.
 
-No database migrations are required. The original 15 domain tables are preserved. User write operations are serialized by SQLite BEGIN IMMEDIATE, and the permission is rechecked inside that transaction. Search is literal substring matching (SQLite lower is ASCII case folding, not full Unicode). Sort order uses a fixed allowlist.
+Migration 009 extends the fixed roles CHECK constraint while preserving IDs and references. The original 15 domain tables are preserved. User write operations are serialized by SQLite BEGIN IMMEDIATE, and the permission is rechecked inside that transaction. Search is literal substring matching (SQLite lower is ASCII case folding, not full Unicode). Sort order uses a fixed allowlist.
+
+OPERATOR has only servers.read and servers.operate. Connection lifecycle operations accept servers.manage or servers.operate; registration and changes to the registry remain exclusive to servers.manage. The operator overview uses connection counts, not the general security dashboard. Existing isolated demo resumes narrow the legacy demo-operator account through the audited user-update service; other accounts and production databases are not automatically reassigned.

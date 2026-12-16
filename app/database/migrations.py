@@ -3,6 +3,7 @@
 import hashlib
 import re
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 from app.database.connection import transaction
@@ -22,6 +23,24 @@ def _statements(source: str):
         raise ValueError("Incomplete migration statement")
 
 
+@contextmanager
+def _migration_transaction(db, rebuild_roles):
+    # SQLite's documented table-rebuild procedure requires disabling FK enforcement
+    # on this private migration connection before BEGIN. Validate before commit.
+    if db.in_transaction:
+        raise RuntimeError("Nested transactions are not supported")
+    if rebuild_roles:
+        db.execute("PRAGMA foreign_keys = OFF")
+    try:
+        with transaction(db, write=True):
+            yield
+    finally:
+        if rebuild_roles:
+            db.execute("PRAGMA foreign_keys = ON")
+            if db.execute("PRAGMA foreign_keys").fetchone()[0] != 1:
+                raise RuntimeError("SQLite foreign key enforcement is required")
+
+
 def migrate(db: sqlite3.Connection, directory: Path = DEFAULT_DIRECTORY) -> list[int]:
     """Apply trusted repository SQL only; refuse missing or changed history."""
     scripts = []
@@ -37,7 +56,8 @@ def migrate(db: sqlite3.Connection, directory: Path = DEFAULT_DIRECTORY) -> list
         raise ValueError("Migration versions must start at 001 and be contiguous")
 
     applied = []
-    with transaction(db, write=True):
+    rebuild_roles = any(item[1] == "009_operator_role.sql" for item in scripts)
+    with _migration_transaction(db, rebuild_roles):
         db.execute(
             """CREATE TABLE IF NOT EXISTS schema_migrations (
                 version INTEGER PRIMARY KEY,

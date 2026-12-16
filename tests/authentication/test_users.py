@@ -102,7 +102,7 @@ def test_search_filter_sort_pagination(client):
     assert response.json()["total"] == 0
 
 
-@pytest.mark.parametrize("role", ["SECURITY_ADMIN", "APPROVER", "AUDITOR"])
+@pytest.mark.parametrize("role", ["SECURITY_ADMIN", "APPROVER", "AUDITOR", "OPERATOR"])
 def test_non_admin_roles_denied(client, auth_path, role):
     assert login(client).status_code == 200
     result = create(client, "other", role)

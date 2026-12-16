@@ -10,6 +10,7 @@ class RoleCode(StrEnum):
     SECURITY_ADMIN = "SECURITY_ADMIN"
     APPROVER = "APPROVER"
     AUDITOR = "AUDITOR"
+    OPERATOR = "OPERATOR"
 
 
 class UserSort(StrEnum):

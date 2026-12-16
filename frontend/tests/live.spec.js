@@ -425,3 +425,21 @@ test('security administrator exercises policy lifecycle and alert resolution',as
  expect((await read(page,'/policies/'+previous.id)).status).toBe('ACTIVE')
  expect(faults).toEqual([])
 })
+
+
+test('operator has a dedicated workspace without registry administration',async({page})=>{
+ await signIn(page,'demo-operator')
+ await expect(page).toHaveURL(/#\/operator-home$/)
+ await expect(page.locator('.sidebar nav a')).toHaveCount(3)
+ await expect(page.locator('.operator-stats .reviewer-metric')).toHaveCount(4)
+ await visit(page,'/servers')
+ await expect(page.getByRole('button',{name:'New server',exact:true})).toHaveCount(0)
+ const servers=await read(page,'/servers')
+ expect(servers.total).toBeGreaterThan(0)
+ await visit(page,'/servers/'+servers.items[0].id)
+ await expect(page.getByRole('button',{name:'connect',exact:true})).toBeVisible()
+ await expect(page.getByRole('button',{name:'Edit',exact:true})).toHaveCount(0)
+ await expect(page.locator('.tabs').getByRole('button',{name:'Tools',exact:true})).toHaveCount(0)
+ await page.goto('/ui/#/users')
+ await expect(page.getByRole('heading',{name:'403'})).toBeVisible()
+})

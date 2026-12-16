@@ -736,3 +736,8 @@ html body .modal .pdf-actions{padding:12px 18px;border-block-start:1px solid var
 .reviewer-queue .table-wrap,.reviewer-history .table-wrap{max-height:360px}
 @media(max-width:1200px){.reviewer-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:600px){.reviewer-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.reviewer-intro,.reviewer-personal{align-items:start}}
+
+[data-module=operator-home],[data-nav=operator-home]{--module-color:var(--ui-green);--module-tint:var(--ui-green-bg)}
+.operator-stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.operator-servers .table-wrap{max-height:360px}
+@media(max-width:780px){.operator-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
