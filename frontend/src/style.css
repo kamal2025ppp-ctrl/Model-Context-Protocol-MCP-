@@ -505,3 +505,62 @@ html[data-theme=light] .dashboard-grid{
 .dashboard-grid .ring-legend-row{border-radius:3px;padding:4px 3px}
 .dashboard-grid .ring-legend-row:hover{background:var(--surface3)}
 @media(prefers-reduced-motion:reduce){.dashboard-grid .panel,.dashboard-grid .headline-metric{transition:none}}
+
+/* Unified module palette; semantic action and state colors remain independent. */
+:root{
+ --ui-blue:#60a5fa;--ui-green:#4ade80;--ui-amber:#fbbf24;--ui-red:#fb7185;--ui-cyan:#22d3ee;--ui-violet:#c084fc;--ui-neutral:#cbd5e1;
+ --ui-blue-bg:#192d45;--ui-green-bg:#173b2a;--ui-amber-bg:#40300f;--ui-red-bg:#401e29;--ui-cyan-bg:#17343c;--ui-violet-bg:#342247;--ui-neutral-bg:#303b49;
+}
+html[data-theme=light]{
+ --ui-blue:#1d4ed8;--ui-green:#166534;--ui-amber:#854d0e;--ui-red:#be123c;--ui-cyan:#0e7490;--ui-violet:#7e22ce;--ui-neutral:#334155;
+ --ui-blue-bg:#e6efff;--ui-green-bg:#e1f5e8;--ui-amber-bg:#fff2ce;--ui-red-bg:#ffe5eb;--ui-cyan-bg:#dcf5f8;--ui-violet-bg:#f2e6ff;--ui-neutral-bg:#e2e8f0;
+}
+[data-module],[data-nav]{--module-color:var(--ui-cyan);--module-tint:var(--ui-cyan-bg)}
+:is([data-module=users],[data-module=account],[data-module=tools],[data-module=calls],[data-nav=users],[data-nav=tools],[data-nav=calls]){--module-color:var(--ui-blue);--module-tint:var(--ui-blue-bg)}
+:is([data-module=agents],[data-module=discovery],[data-module=reports],[data-nav=agents],[data-nav=discovery],[data-nav=reports]){--module-color:var(--ui-cyan);--module-tint:var(--ui-cyan-bg)}
+:is([data-module=servers],[data-nav=servers]){--module-color:var(--ui-green);--module-tint:var(--ui-green-bg)}
+:is([data-module=events],[data-nav=events]){--module-color:var(--ui-red);--module-tint:var(--ui-red-bg)}
+:is([data-module=approvals],[data-nav=approvals]){--module-color:var(--ui-amber);--module-tint:var(--ui-amber-bg)}
+:is([data-module=policies],[data-module=policy-new],[data-module=definition],[data-module=decisions],[data-module=audit],[data-nav=policies],[data-nav=decisions],[data-nav=audit]){--module-color:var(--ui-violet);--module-tint:var(--ui-violet-bg)}
+:is([data-module=settings],[data-nav=settings]){--module-color:var(--ui-neutral);--module-tint:var(--ui-neutral-bg)}
+.sidebar nav a[data-nav]:hover,.sidebar nav a[data-nav].selected{color:var(--module-color);background:var(--module-tint);border-color:color-mix(in srgb,var(--module-color) 55%,var(--border))}
+.sidebar nav a[data-nav].selected svg,.sidebar nav a[data-nav]:hover svg{color:var(--module-color)}
+.sidebar nav a[data-nav]:focus-visible{outline-color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content>.page-header{border-inline-start:3px solid var(--module-color);padding-inline-start:12px}
+.shell:not([data-module=dashboard]) .content>.page-header .eyebrow{color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content>.panel:not(.approval-review):not(.empty),.shell:not([data-module=dashboard]) .content>.charts>.panel{border-block-start:2px solid var(--module-color);transition:border-color .15s}
+.shell:not([data-module=dashboard]) .content>.panel:not(.approval-review):hover,.shell:not([data-module=dashboard]) .content>.panel:not(.approval-review):focus-within{border-color:color-mix(in srgb,var(--module-color) 60%,var(--border))}
+.shell:not([data-module=dashboard]) .content>.panel:not(.approval-review)>h3,.shell:not([data-module=dashboard]) .content>.panel:not(.approval-review)>.panel-title h3{color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content .tabs button.active{color:var(--module-color);border-bottom-color:var(--module-color);background:var(--module-tint)}
+.shell:not([data-module=dashboard]) .content .tabs button:hover{color:var(--module-color);background:var(--module-tint)}
+.shell:not([data-module=dashboard]) .content .table-wrap thead th{background:var(--module-tint);color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content .table-wrap tbody tr:hover,.shell:not([data-module=dashboard]) .content .table-wrap tbody tr:focus-within{background:var(--module-tint)}
+.shell:not([data-module=dashboard]) .content .table-wrap button.small:hover:not(:disabled),.shell:not([data-module=dashboard]) .content .pagination button:hover:not(:disabled),.shell:not([data-module=dashboard]) .content .toolbar button:not(.primary):hover:not(:disabled){background:var(--module-tint);color:var(--module-color);border-color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content .detail-item:hover{background:var(--module-tint)}
+.shell:not([data-module=dashboard]) .content .metric{background:var(--module-tint);border-block-start:2px solid var(--module-color)}
+.shell:not([data-module=dashboard]) .content .metric strong.accent{color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content .metric strong.good{color:var(--ui-green)}
+.shell:not([data-module=dashboard]) .content .metric strong.bad{color:var(--ui-red)}
+.shell:not([data-module=dashboard]) .content .metric strong.warn{color:var(--ui-amber)}
+.shell:not([data-module=dashboard]) .content .status.good:not(.approval-status){color:var(--ui-green);background:var(--ui-green-bg);border:1px solid color-mix(in srgb,var(--ui-green) 45%,var(--border))}
+.shell:not([data-module=dashboard]) .content .status.bad:not(.approval-status){color:var(--ui-red);background:var(--ui-red-bg);border:1px solid color-mix(in srgb,var(--ui-red) 45%,var(--border))}
+.shell:not([data-module=dashboard]) .content .status.warn:not(.approval-status){color:var(--ui-amber);background:var(--ui-amber-bg);border:1px solid color-mix(in srgb,var(--ui-amber) 45%,var(--border))}
+.shell:not([data-module=dashboard]) .content .status.neutral:not(.approval-status){color:var(--ui-neutral);background:var(--ui-neutral-bg)}
+.shell:not([data-module=dashboard]) .content .primary:not(.approval-action),.modal[data-module]:not(.approval-dialog) .primary{color:var(--module-color);background:var(--module-tint);border-color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content .primary:not(.approval-action):hover:not(:disabled),.modal[data-module]:not(.approval-dialog) .primary:hover:not(:disabled){background:var(--module-color);color:var(--bg)}
+.shell .content .danger:not(.approval-action),.modal .danger{color:var(--ui-red);background:var(--ui-red-bg);border-color:var(--ui-red)}
+.shell .content .danger:not(.approval-action):hover:not(:disabled),.modal .danger:hover:not(:disabled){background:var(--ui-red);color:var(--bg)}
+.modal[data-module]:not(.approval-dialog){border-block-start:3px solid var(--module-color)}
+.modal[data-module]:not(.approval-dialog) h2{color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content :is(input,select,textarea):focus-visible,.modal[data-module]:not(.approval-dialog) :is(input,select,textarea):focus-visible{outline-color:var(--module-color);border-color:var(--module-color)}
+.shell:not([data-module=dashboard]) .content .check input{accent-color:var(--module-color)}
+.login-card{border-block-start-color:var(--ui-green)}
+.login-card .accent,.login-hero .logo{color:var(--ui-green)}
+.login-card .primary{background:#15803d;color:white;border-color:#15803d}
+.login-card .primary:hover:not(:disabled){background:#166534;color:white;border-color:var(--ui-green)}
+.login-card input:focus-visible{outline-color:var(--ui-green)}
+.login-page .architecture>strong{color:var(--ui-green);background:var(--ui-green-bg);border-color:var(--ui-green)}
+.login-page .architecture>span:not(.wire){color:var(--ui-blue);background:var(--ui-blue-bg);border-color:var(--ui-blue)}
+.workspace-error[data-error="403"] h1{color:var(--ui-red)}
+.workspace-error[data-error="404"] h1{color:var(--ui-amber)}
+@media(prefers-reduced-motion:reduce){.shell .content .panel{transition:none}}
