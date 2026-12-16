@@ -96,6 +96,7 @@ def test_review_requires_approver_role(client, pending):
         assert response.status_code == 201
     url = f"{PREFIX}/approvals/{item['id']}"
     assert client.get(url).status_code == 403
+    assert client.get(PREFIX + "/approvals/my-decisions").status_code == 403
     for name in ("security", "approver"):
         response = client.post(
             PREFIX + "/auth/login",
@@ -112,9 +113,17 @@ def test_review_requires_approver_role(client, pending):
     assert response.json()["status"] == "APPROVED"
     assert client.get(PREFIX + "/approvals?status=APPROVED").json()["total"] == 1
     assert client.get(PREFIX + "/approvals/stats").json()["APPROVED"] == 1
+    own = client.get(PREFIX + "/approvals/my-decisions").json()
+    assert own["total"] == 1
+    assert own["items"][0]["approval_id"] == item["id"]
+    assert own["items"][0]["status"] == "APPROVED"
     response = client.post(url + "/revoke", headers=h, json={"note": "Withdrawn"})
     assert response.status_code == 200
     assert client.get(url).json()["status"] == "INVALIDATED"
+    own = client.get(PREFIX + "/approvals/my-decisions?limit=1").json()
+    assert own["total"] == 2
+    assert own["items"][0]["status"] == "INVALIDATED"
+    assert client.get(PREFIX + "/approvals/my-decisions?offset=1&limit=1").json()["items"][0]["status"] == "APPROVED"
 
 
 def test_mismatched_and_replayed_approval(auth_path, pending):

@@ -719,3 +719,20 @@ html body .modal[data-tone=violet]:not(.approval-dialog):not(.event-dialog){bord
 html body .modal.pdf-preview{width:min(100%,1000px);height:min(90dvh,960px);max-height:90dvh;display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 .pdf-frame{width:100%;height:100%;min-height:0;border:0;background:#fff}
 html body .modal .pdf-actions{padding:12px 18px;border-block-start:1px solid var(--border)}
+
+/* Dedicated least-privilege approval workspace. */
+[data-module=review-home],[data-module=my-decisions],[data-module=review-notifications],[data-nav=review-home],[data-nav=my-decisions],[data-nav=review-notifications]{--module-color:var(--ui-amber);--module-tint:var(--ui-amber-bg)}
+[data-nav=my-decisions],[data-module=my-decisions]{--module-color:var(--ui-violet);--module-tint:var(--ui-violet-bg)}
+.reviewer-intro,.reviewer-personal{display:flex!important;flex-direction:row;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px}
+.reviewer-intro p{color:var(--muted);margin-block-start:6px;max-width:650px}
+.reviewer-link{display:inline-flex;align-items:center;gap:8px;padding:9px 12px;border:1px solid var(--module-color);border-radius:5px;color:var(--module-color);background:var(--module-tint);font-weight:650}
+.reviewer-link:hover{color:var(--text);text-decoration:none;border-color:var(--text)}
+.reviewer-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.reviewer-metric{cursor:default;min-width:0}
+.reviewer-personal>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap;color:var(--ui-violet)}
+.reviewer-personal strong{font-size:30px}
+.reviewer-queue .panel-title,.reviewer-history .panel-title{flex-wrap:wrap}
+.reviewer-queue h3,.reviewer-history h3{display:flex;align-items:center;gap:8px}
+.reviewer-queue .table-wrap,.reviewer-history .table-wrap{max-height:360px}
+@media(max-width:1200px){.reviewer-stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.reviewer-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.reviewer-intro,.reviewer-personal{align-items:start}}

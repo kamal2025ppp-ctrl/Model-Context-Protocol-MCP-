@@ -32,6 +32,12 @@ def stats(request: Request) -> dict:
         return store.stats(db)
 
 
+@router.get("/my-decisions")
+def my_decisions(request: Request, offset: Offset = 0, limit: Limit = 25) -> dict:
+    with authorized_session(request, "approvals.review") as (db, actor):
+        return store.my_decisions(db, actor["user_id"], offset, limit)
+
+
 @router.get("/{approval_id}")
 def detail(approval_id: str, request: Request) -> dict:
     with authorized_session(request, READ) as (db, _):

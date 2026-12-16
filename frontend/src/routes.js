@@ -17,13 +17,21 @@ export const modules = [
  ['reports','التقارير','Reports','ChartNoAxesCombined',['reports.read']],
  ['settings','الإعدادات والصيانة','Settings','Settings',['settings.manage']]
 ].map(([key,ar,en,icon,permissions])=>({key,ar,en,icon,permissions}))
-export const title = key => { const m=modules.find(x=>x.key===key); return m ? tr(m.ar,m.en) : key==='account'?tr('حسابي','My account'):key==='login'?tr('تسجيل الدخول','Sign in'):key }
-export function home() { if(session.user?.role==='AUDITOR'&&can('audit.read'))return 'audit';return modules.find(x=>can(...x.permissions))?.key || 'account' }
+export const approverModules = [
+ {key:'review-home',ar:'الرئيسية',en:'Overview',icon:'LayoutDashboard',permissions:['approvals.read']},
+ modules.find(m=>m.key==='approvals'),
+ {key:'my-decisions',ar:'سجل قراراتي',en:'My decisions',icon:'ClipboardList',permissions:['approvals.review']},
+ {key:'review-notifications',ar:'الإشعارات',en:'Notifications',icon:'Bell',permissions:['approvals.read']},
+ {key:'account',ar:'حسابي',en:'My account',icon:'UserCircle',permissions:[]}
+]
+export const title = key => { const m=[...modules,...approverModules].find(x=>x.key===key); return m ? tr(m.ar,m.en) : key==='account'?tr('حسابي','My account'):key==='login'?tr('تسجيل الدخول','Sign in'):key }
+export function home() { if(session.user?.role==='APPROVER'&&can('approvals.read'))return 'review-home'; if(session.user?.role==='AUDITOR'&&can('audit.read'))return 'audit';return modules.find(x=>can(...x.permissions))?.key || 'account' }
 const Page=()=>import('./views/Workspace.vue')
 const router=createRouter({history:createWebHashHistory('/ui/'),routes:[
  {path:'/',redirect:()=>'/'+home()},
  {path:'/login',component:()=>import('./views/Login.vue')},
  {path:'/account',component:Page,meta:{key:'account'}},
+ ...approverModules.filter(m=>!['approvals','account'].includes(m.key)).map(m=>({path:'/'+m.key,component:()=>import('./views/ApproverWorkspace.vue'),meta:{key:m.key,permissions:m.permissions,approverOnly:true}})),
  ...modules.map(m=>({path:'/'+m.key,component:Page,meta:{key:m.key,permissions:m.permissions}})),
  ...['users','agents','servers','tools','calls','events','policies','approvals','audit'].map(key=>({path:'/'+key+'/:id',component:Page,meta:{key,permissions:modules.find(x=>x.key===key).permissions}})),
  {path:'/discovery/definition/:id',component:Page,meta:{key:'definition',permissions:['tools.read']}},
@@ -34,6 +42,7 @@ const router=createRouter({history:createWebHashHistory('/ui/'),routes:[
 router.beforeEach(to=>{
  if(to.path==='/login') return session.user?'/'+home():true
  if(!session.user) return '/login'
+ if(to.meta.approverOnly && session.user.role!=='APPROVER') return '/forbidden'
  if(to.meta.permissions && !can(...to.meta.permissions)) return '/forbidden'
  return true
 })
