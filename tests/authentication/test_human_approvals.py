@@ -123,7 +123,10 @@ def test_review_requires_approver_role(client, pending):
     own = client.get(PREFIX + "/approvals/my-decisions?limit=1").json()
     assert own["total"] == 2
     assert own["items"][0]["status"] == "INVALIDATED"
-    assert client.get(PREFIX + "/approvals/my-decisions?offset=1&limit=1").json()["items"][0]["status"] == "APPROVED"
+    assert (
+        client.get(PREFIX + "/approvals/my-decisions?offset=1&limit=1").json()["items"][0]["status"]
+        == "APPROVED"
+    )
 
 
 def test_mismatched_and_replayed_approval(auth_path, pending):
