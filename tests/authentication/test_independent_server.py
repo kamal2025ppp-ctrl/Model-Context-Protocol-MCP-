@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
-
 from test_gateway import ready, rpc
 from test_policy_engine import add_security, login, operation, policy
 
@@ -124,9 +123,8 @@ def test_independent_server(auth_path, auth_db, tmp_path):
         result = call("delete_record", {"record_id": "F001"})
         assert result["isError"]
         assert result["_meta"]["sentinelDecision"] == "DENY"
-        assert call("read_record", {"record_id": "F001"})["structuredContent"]["value"] == (
-            "Inspection complete"
-        )
+        unchanged = call("read_record", {"record_id": "F001"})
+        assert unchanged["structuredContent"]["value"] == "Inspection complete"
         denied = auth_db.execute("SELECT count(*) FROM tool_calls WHERE decision='DENY'")
         assert denied.fetchone()[0] >= 1
         logged = auth_db.execute("SELECT count(*) FROM audit_logs WHERE call_id IS NOT NULL")
