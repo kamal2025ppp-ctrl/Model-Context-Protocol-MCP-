@@ -10,6 +10,9 @@ async function signIn(page, username){
  await page.getByTestId('password').fill(password)
  await page.getByRole('button',{name:'Secure sign in'}).click()
  await expect(page.locator('.sidebar')).toBeVisible({timeout:30000})
+ await expect(page.locator('.workspace-v2')).toHaveCount(1)
+ expect(await page.locator('.workspace-v2').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('linear-gradient')
+ expect(await page.locator('.workspace-v2').evaluate(el=>getComputedStyle(el).backgroundSize)).toBe('48px 48px, 48px 48px')
  await expect(page.locator('.demo-banner')).toBeVisible()
  const expected={
   'demo-admin':['SYSTEM_ADMIN','dashboard'],
@@ -28,6 +31,7 @@ async function signIn(page, username){
 async function visit(page,path){
  await page.goto('/ui/#'+path)
  await expect(page.locator('.page-header')).toBeVisible()
+ await expect(page.locator('.page-header')).toHaveCSS('border-top-left-radius','13px')
  await expect(page.getByText('Loading server data…',{exact:true})).toHaveCount(0,{timeout:30000})
  await expect(page.locator('.content [role="alert"]')).toHaveCount(0)
 }
@@ -39,6 +43,10 @@ test('system admin navigates real records and persists a new agent',async({page}
  expect(overview.calls.total_calls).toBeGreaterThanOrEqual(244)
  expect(overview.inventory.users).toBe(5)
  await expect(page.locator('.dashboard-grid')).toBeVisible()
+ await expect(page.locator('.dashboard-grid > .panel').first()).toHaveCSS('border-top-left-radius','13px')
+ await page.emulateMedia({reducedMotion:'reduce'})
+ await expect(page.locator('.dashboard-grid > .panel').first()).toHaveCSS('animation-name','none')
+ await page.emulateMedia({reducedMotion:'no-preference'})
  await expect(page.locator('.status-panel pre')).toHaveCount(0)
  await expect(page.locator('.status-panel .structured-value').first()).toBeVisible()
  await expect(page.locator('.status-panel')).toContainText('Database')
@@ -73,6 +81,7 @@ test('system admin navigates real records and persists a new agent',async({page}
  await page.getByRole('button',{name:'EN',exact:true}).click()
  await page.getByRole('button',{name:'Theme',exact:true}).click()
  await expect(page.locator('html')).toHaveAttribute('data-theme','light')
+ expect(await page.locator('.workspace-v2').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('linear-gradient')
  await page.screenshot({path:'test-results/01-dashboard-light.png',fullPage:true})
  await page.getByRole('button',{name:'Theme',exact:true}).click()
  await page.setViewportSize({width:390,height:844})
