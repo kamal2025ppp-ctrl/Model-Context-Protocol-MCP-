@@ -52,3 +52,6 @@ frontend/dist/
 frontend/test-results/
 frontend/playwright-report/
 data/demo-*/
+
+# Bundled independent laboratory state
+/mcp_servers/independent/data/

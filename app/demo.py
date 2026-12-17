@@ -20,6 +20,7 @@ from app.config.codespaces import codespace_origin
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
+from app.demo_independent import setup_independent
 from app.discovery import store as discovery
 from app.discovery.catalog import read_catalog
 from app.discovery.definitions import canonical_json, fingerprint
@@ -368,6 +369,8 @@ def main():
         (path.parent / ".sentinel-demo.json").write_text(
             json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
         )
+    if args.codespaces:
+        asyncio.run(setup_independent(path, profiles, ROOT / "mcp_servers" / "independent"))
     print("Isolated demo: synthetic historical fixtures + actual gateway calls.", flush=True)
     print("URL:", origin + "/ui/", flush=True)
     print("Database:", path, flush=True)

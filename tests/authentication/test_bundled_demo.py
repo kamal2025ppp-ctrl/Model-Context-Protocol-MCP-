@@ -1,0 +1,42 @@
+"""The demo setup discovers real tools without granting execution permissions."""
+
+import asyncio
+import json
+import shutil
+from pathlib import Path
+
+from app.authentication.bootstrap import bootstrap_admin
+from app.authentication.passwords import hash_password
+from app.database.initializer import initialize
+from app.database.manager import Database
+from app.demo_independent import EXPECTED_TOOLS, setup_independent
+from app.services import users
+
+
+def test_bundled_demo_setup(tmp_path):
+    root = Path(__file__).resolve().parents[2] / "mcp_servers" / "independent"
+    local = tmp_path / "independent"
+    shutil.copytree(root, local, ignore=shutil.ignore_patterns("data", "__pycache__", "*.pyc"))
+    demo = tmp_path / "demo"
+    demo.mkdir()
+    path = demo / "sentinel-demo.sqlite3"
+    initialize(path)
+    database = Database(path)
+    password = "local-test-password-123"
+    admin = bootstrap_admin(database, "demo-admin", "Demo admin", password)
+    with database.session(write=True) as db:
+        users.create_user(
+            db, admin, "demo-security", "Security", hash_password(password), "SECURITY_ADMIN"
+        )
+    (demo / ".sentinel-demo.json").write_text('{"format":"sentinel-demo-v1"}', encoding="utf-8")
+    profiles = demo / "profiles.json"
+    profiles.write_text("{}", encoding="utf-8")
+    asyncio.run(setup_independent(path, profiles, local))
+    asyncio.run(setup_independent(path, profiles, local))
+    assert "independent_tools" in json.loads(profiles.read_text(encoding="utf-8"))
+    with database.session() as db:
+        assert db.execute("SELECT count(*) FROM mcp_servers").fetchone()[0] == 1
+        rows = db.execute("SELECT name,status FROM tools").fetchall()
+        assert {row["name"] for row in rows} == EXPECTED_TOOLS
+        assert {row["status"] for row in rows} == {"PENDING"}
+        assert db.execute("SELECT count(*) FROM security_policies").fetchone()[0] == 0

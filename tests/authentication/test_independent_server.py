@@ -1,4 +1,4 @@
-"""Opt-in cross-repository test using a reviewed local checkout, never live data."""
+"""Real bundled tool server integration using isolated temporary databases."""
 
 import json
 import os
@@ -29,10 +29,11 @@ BINDINGS = {
 
 
 def test_independent_server(auth_path, auth_db, tmp_path):
-    configured = os.environ.get("MCP_SENTINEL_TOOL_SERVER_ROOT")
-    if not configured:
-        pytest.skip("Set MCP_SENTINEL_TOOL_SERVER_ROOT to the reviewed independent checkout")
-    root = Path(configured).resolve(strict=True)
+    root = Path(__file__).resolve().parents[2] / "mcp_servers" / "independent"
+    if OpaEngine().executable is None:
+        if os.environ.get("MCP_SENTINEL_REQUIRE_OPA") == "1":
+            pytest.fail("OPA is required in CI")
+        pytest.skip("Install OPA to run the real integration test")
     isolated = tmp_path / "tool-server"
     isolated.mkdir()
     shutil.copytree(
@@ -51,10 +52,20 @@ def test_independent_server(auth_path, auth_db, tmp_path):
     agent = agents.create_agent(auth_db, owner, "Independent integration agent", owner)
     token = agents.issue(auth_db, owner, agent["id"])["credential"]
     app = create_app(auth_path, ORIGIN, profile)
-    assert OpaEngine().executable is not None, "Install real OPA before cross-repository testing"
     with TestClient(app, base_url=ORIGIN) as client:
         h = login(client)
         add_security(client, h)
+        response = client.post(
+            PREFIX + "/users",
+            headers=h,
+            json={
+                "username": "approver",
+                "display_name": "Approval reviewer",
+                "password": "local-test-password-123",
+                "role": "APPROVER",
+            },
+        )
+        assert response.status_code == 201, response.text
         response = client.post(
             PREFIX + "/servers",
             headers=h,
@@ -83,15 +94,15 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                 },
             )
             assert response.status_code == 200, response.text
-            if name in ("read_record", "get_statistics", "generate_report"):
+            if name in ("read_record", "get_statistics", "generate_report", "update_record"):
                 rules.append(
                     {
                         "agent_id": agent["id"],
                         "tool_name": tool["public_name"],
                         "definition_hash": version["definition_hash"],
                         "action": action,
-                        "resource": "F001" if name == "read_record" else "LAB001",
-                        "effect": "ALLOW",
+                        "resource": "F001" if arg == "record_id" else "LAB001",
+                        "effect": "REQUIRE_APPROVAL" if name == "update_record" else "ALLOW",
                     }
                 )
         draft = policy(client, h, rules)
@@ -101,13 +112,14 @@ def test_independent_server(auth_path, auth_db, tmp_path):
         visible = rpc(client, mcp, "tools/list").json()["result"]["tools"]
         assert {t["name"] for t in visible} == {
             tools[name]["public_name"]
-            for name in ("read_record", "get_statistics", "generate_report")
+            for name in ("read_record", "get_statistics", "generate_report", "update_record")
         }
 
-        def call(name, args):
-            response = rpc(
-                client, mcp, "tools/call", {"name": tools[name]["public_name"], "arguments": args}
-            )
+        def call(name, args, approval_id=None):
+            params = {"name": tools[name]["public_name"], "arguments": args}
+            if approval_id:
+                params["_meta"] = {"sentinelApprovalId": approval_id}
+            response = rpc(client, mcp, "tools/call", params)
             assert response.status_code == 200, response.text
             return response.json()["result"]
 
@@ -125,6 +137,26 @@ def test_independent_server(auth_path, auth_db, tmp_path):
         assert result["_meta"]["sentinelDecision"] == "DENY"
         unchanged = call("read_record", {"record_id": "F001"})
         assert unchanged["structuredContent"]["value"] == "Inspection complete"
+        args = {"record_id": "F001", "value": "Approved change"}
+        pending = call("update_record", args)
+        assert pending["_meta"]["sentinelDecision"] == "REQUIRE_APPROVAL", pending
+        assert call("read_record", {"record_id": "F001"})["structuredContent"] == {
+            "record_id": "F001",
+            "value": "Inspection complete",
+        }
+        approval_id = pending["_meta"]["sentinelApprovalId"]
+        h = login(client, "approver")
+        response = client.post(
+            f"{PREFIX}/approvals/{approval_id}/approve",
+            headers=h,
+            json={"note": "Reviewed synthetic update"},
+        )
+        assert response.status_code == 200, response.text
+        result = call("update_record", args, approval_id)
+        assert not result["isError"], result
+        assert result["structuredContent"] == args
+        assert call("update_record", args, approval_id)["_meta"]["sentinelDecision"] == "DENY"
+        assert call("read_record", {"record_id": "F001"})["structuredContent"] == args
         denied = auth_db.execute("SELECT count(*) FROM tool_calls WHERE decision='DENY'")
         assert denied.fetchone()[0] >= 1
         logged = auth_db.execute("SELECT count(*) FROM audit_logs WHERE call_id IS NOT NULL")
