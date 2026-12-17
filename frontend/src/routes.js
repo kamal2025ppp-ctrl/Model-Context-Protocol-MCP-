@@ -40,7 +40,8 @@ export function home() {
 }
 const Page=()=>import('./views/Workspace.vue')
 const router=createRouter({history:createWebHashHistory('/ui/'),routes:[
- {path:'/',redirect:()=>'/'+home()},
+ {path:'/',redirect:'/login'},
+ {path:'/session-resume',redirect:()=>'/'+home()},
  {path:'/login',component:()=>import('./views/Login.vue')},
  {path:'/account',component:Page,meta:{key:'account'}},
  {path:'/operator-home',component:()=>import('./views/OperatorWorkspace.vue'),meta:{key:'operator-home',permissions:['servers.operate'],operatorOnly:true}},

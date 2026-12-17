@@ -120,6 +120,22 @@ const words={
  TOOL_POISONING:['تسميم تعريف الأداة','Tool poisoning'],PROMPT_INJECTION:['حقن التعليمات','Prompt injection'],
  INDIRECT_PROMPT_INJECTION:['حقن تعليمات غير مباشر','Indirect prompt injection'],UNAUTHORIZED_TOOL_CALL:['استدعاء غير مصرح','Unauthorized tool call']
 }
+Object.assign(words,{
+ activate:['تفعيل','Activate'],deactivate:['إلغاء التفعيل','Deactivate'],rollback:['استرجاع','Rollback'],
+ DEMO_FIXTURE:['سجل تجريبي تاريخي','Demo historical record'],RESPONSE_BLOCKED:['حُجبت الاستجابة','Response blocked'],
+ TOOL_CALL:['استدعاء أداة','Tool call'],CALL_RECEIVED:['استلام استدعاء','Call received'],CALL_DECISION:['قرار الاستدعاء','Call decision'],
+ POLICY_CREATED:['إنشاء سياسة','Policy created'],POLICY_UPDATED:['تحديث سياسة','Policy updated'],POLICY_ACTIVATED:['تفعيل سياسة','Policy activated'],POLICY_RETIRED:['أرشفة سياسة','Policy retired'],
+ EVENT_ACKNOWLEDGED:['مراجعة تنبيه','Alert reviewed'],EVENT_CLOSED:['إغلاق تنبيه','Alert closed'],
+ AGENT_CREATED:['إنشاء عميل','Agent created'],AGENT_UPDATED:['تحديث عميل','Agent updated'],AGENT_STATUS_CHANGED:['تغيير حالة عميل','Agent status changed']
+})
+const referenceTypes={user:['مستخدم','User'],admin_session:['جلسة','Session'],agent:['عميل','Agent'],server:['خادم','Server'],tool:['أداة','Tool'],definition:['تعريف','Definition'],policy:['سياسة','Policy'],event:['تنبيه','Alert'],call:['استدعاء','Call'],approval:['موافقة','Approval']}
+function referenceText(value,short){
+ const text=String(value),split=text.indexOf(':')
+ if(split<0)return text
+ const kind=referenceTypes[text.slice(0,split)],id=text.slice(split+1)
+ if(!kind)return text
+ return tr(...kind)+' #'+(short&&id.length>12?id.slice(0,8)+'…':id)
+}
 const permissionScopes={users:['المستخدمون','Users'],roles:['الأدوار','Roles'],sessions:['الجلسات','Sessions'],agents:['عملاء MCP','MCP clients'],servers:['الخوادم','Servers'],tools:['الأدوات','Tools'],events:['التنبيهات','Alerts'],calls:['الاستدعاءات','Calls'],audit:['التدقيق','Audit'],reports:['التقارير','Reports'],dashboard:['الرئيسية','Dashboard'],settings:['الإعدادات','Settings'],backups:['النسخ الاحتياطية','Backups'],maintenance:['الصيانة','Maintenance'],policy:['السياسات','Policies'],approvals:['الموافقات','Approvals']}
 const permissionActions={manage:['إدارة','Manage'],read:['عرض','View'],revoke:['إلغاء','Revoke'],operate:['تشغيل الاتصالات','Operate connections'],discover:['اكتشاف','Discover'],review:['مراجعة','Review'],disable:['تعطيل','Disable'],create:['إنشاء','Create'],test:['اختبار','Test'],activate:['تفعيل','Activate'],export:['تصدير','Export'],run:['تنفيذ','Run'],status:['متابعة الحالة','View status']}
 function permissionLabel(v){const [scope,action,...rest]=String(v).split('.');return !rest.length&&permissionScopes[scope]&&permissionActions[action]?tr(permissionActions[action][0]+' '+permissionScopes[scope][0],permissionActions[action][1]+' '+permissionScopes[scope][1]):null}
@@ -141,10 +157,11 @@ export function errorText(e){
 export function format(v, key='') {
   if (v === undefined || v === null || v === '') return '—'
   if (typeof v === 'boolean') return v ? tr('نعم','Yes') : tr('لا','No')
-  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : v.toFixed(2)
+  if (typeof v === 'number') return Number.isFinite(v)?(Number.isInteger(v)?String(v):v.toFixed(2)):'—'
   if (typeof v === 'object') return Array.isArray(v)?tr(v.length+' عنصر',v.length+' items'):tr(Object.keys(v).length+' حقل',Object.keys(v).length+' fields')
   if ((key.endsWith('_at')||key==='as_of') && !isNaN(Date.parse(v))) return new Date(v).toLocaleString(lang.value === 'ar' ? 'ar' : 'en-GB')
-  if(identifierKey(key))return String(v)
+  if(key==='object_ref'||key==='object_ref_short')return referenceText(v,key==='object_ref_short')
+  if(identifierKey(key)||['name','agent_name','display_name','review_note','note'].includes(key))return String(v)
   if(roleLabels[v])return roleLabel(v)
   if(words[v])return tr(...words[v])
   if(stateLabels[v])return tr(stateLabels[v],humanize(String(v).toLowerCase()))

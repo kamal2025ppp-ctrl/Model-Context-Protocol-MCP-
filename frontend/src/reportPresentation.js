@@ -37,7 +37,7 @@ export function populatePrintReport(doc,payload,{kind,demo,language,embedded=fal
  style.textContent=`
  @page{size:A4;margin:15mm}
  *{box-sizing:border-box}
- body{font:13px/1.7 "Noto Sans Arabic","IBM Plex Sans Arabic",Tahoma,"Segoe UI",Arial,sans-serif;color:#18242a;background:#fff;margin:0;padding:20px}
+ body{font:13px/1.7 Arial,"Liberation Sans",Tahoma,sans-serif;color:#18242a;background:#fff;margin:0;padding:20px}
  h1,h2,h3,p{margin:0 0 8px} h1{font-size:26px} h2{font-size:18px} h3{font-size:15px}
  header{border-bottom:3px solid #0e7490;padding-bottom:14px;margin-bottom:16px}
  .brand{font-weight:700;color:#0e7490;letter-spacing:1px}

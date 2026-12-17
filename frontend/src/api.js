@@ -15,7 +15,7 @@ function announceSession(){
   try { localStorage.setItem(sessionSignal,Date.now()+':'+Math.random()) } catch {}
 }
 export function watchBrowserSession(){
-  function reloadHome(){location.replace('/ui/#/');location.reload()}
+  function reloadHome(){location.replace('/ui/#/session-resume');location.reload()}
   window.addEventListener('storage',event=>{if(event.key===sessionSignal)reloadHome()})
   document.addEventListener('visibilitychange',()=>{if(!document.hidden&&observedCsrf!==csrf())reloadHome()})
 }
