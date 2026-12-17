@@ -3,18 +3,24 @@
 import asyncio
 import json
 import os
+import platform
 import shutil
 import socket
 import sqlite3
 import sys
 from contextlib import closing, contextmanager
+from math import ceil
 from pathlib import Path
+from statistics import median
 from threading import Thread
-from time import monotonic, sleep
+from time import monotonic, perf_counter, sleep
 
 import httpx
+import psutil
 import pytest
 import uvicorn
+from mcp import ClientSession, StdioServerParameters
+from mcp.client.stdio import stdio_client
 from test_policy_engine import add_security, operation, policy
 
 from app.main import create_app
@@ -64,6 +70,103 @@ def login(client, origin, username="admin"):
     )
     assert response.status_code == 200, response.text
     return {"Origin": origin, "X-CSRF-Token": client.cookies["sentinel_csrf"]}
+
+
+def sampled_tree_mib():
+    """RSS sum of the test/gateway process and currently observable descendants."""
+    root = psutil.Process()
+    total = 0
+    for process in [root, *root.children(recursive=True)]:
+        try:
+            total += process.memory_info().rss
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            continue
+    return total / (1024**2)
+
+
+async def measure_calls(operation, concurrency, samples):
+    # Warm both paths before measuring. No writes are included.
+    await operation()
+    values = []
+    peak = sampled_tree_mib()
+    psutil.cpu_percent(interval=None)
+
+    async def timed():
+        start = perf_counter()
+        await operation()
+        return (perf_counter() - start) * 1000
+
+    started = perf_counter()
+    for _ in range(samples // concurrency):
+        values.extend(await asyncio.gather(*(timed() for _ in range(concurrency))))
+        peak = max(peak, sampled_tree_mib())
+    elapsed = perf_counter() - started
+    cpu = psutil.cpu_percent(interval=None)
+    values.sort()
+    return {
+        "samples": len(values),
+        "concurrency": concurrency,
+        "median_ms": round(median(values), 3),
+        "p95_ms": round(values[ceil(len(values) * 0.95) - 1], 3),
+        "max_ms": round(values[-1], 3),
+        "throughput_per_second_including_sampling": round(len(values) / elapsed, 3),
+        "sampled_tree_peak_rss_mib": round(peak, 3),
+        "host_cpu_percent": cpu,
+    }
+
+
+async def benchmark_independent(script, protected):
+    """Compare actual read-only calls against the same isolated SQLite dataset."""
+    measurements = {}
+    parameters = StdioServerParameters(
+        command=sys.executable, args=["-I", str(script)], cwd=str(script.parent)
+    )
+    with open(os.devnull, "w", encoding="utf-8") as stderr:
+        async with stdio_client(parameters, errlog=stderr) as (reader, writer):
+            async with ClientSession(reader, writer) as direct:
+                initialized = await direct.initialize()
+                assert initialized.protocolVersion == "2025-11-25"
+
+                async def read_direct():
+                    result = await direct.call_tool("read_record", {"record_id": "F001"})
+                    assert not result.isError
+                    assert result.structuredContent == {
+                        "record_id": "F001",
+                        "value": "Inspection complete",
+                    }
+
+                for concurrency in (1, 5):
+                    measurements[str(concurrency)] = {
+                        "direct_stdio": await measure_calls(read_direct, concurrency, 20)
+                    }
+    for concurrency in (1, 5):
+        pair = measurements[str(concurrency)]
+        pair["protected_http"] = await measure_calls(protected, concurrency, 20)
+        pair["p95_difference_ms"] = round(
+            pair["protected_http"]["p95_ms"] - pair["direct_stdio"]["p95_ms"], 3
+        )
+
+    report = {
+        "revision": os.environ.get("GITHUB_SHA", "local"),
+        "os": platform.platform(),
+        "python": platform.python_version(),
+        "logical_cpu_count": psutil.cpu_count(),
+        "host_ram_mib": round(psutil.virtual_memory().total / (1024**2), 1),
+        "tool": "read_record",
+        "measurements": measurements,
+        "scope": (
+            "Warm local read-only calls, direct stdio vs protected HTTP plus stdio. "
+            "Gateway stays running in both phases. RSS is sampled across the shared "
+            "test/gateway tree at batch boundaries; transient processes may be missed. "
+            "CPU is host-wide utilization, not exclusive Sentinel utilization."
+        ),
+    }
+    print("SENTINEL_INDEPENDENT_BENCHMARK " + json.dumps(report, sort_keys=True))
+    destination = os.environ.get("MCP_SENTINEL_BENCHMARK_OUTPUT")
+    if destination:
+        output = Path(destination)
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
 def test_independent_server(auth_path, auth_db, tmp_path):
@@ -197,6 +300,17 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                 result = await call("read_record", {"record_id": "F001"})
                 assert not result["isError"], result
                 assert result["structuredContent"]["value"] == "Inspection complete"
+
+                async def protected_read():
+                    result = await call("read_record", {"record_id": "F001"})
+                    assert not result["isError"], result
+                    assert result["structuredContent"] == {
+                        "record_id": "F001",
+                        "value": "Inspection complete",
+                    }
+
+                if os.environ.get("MCP_SENTINEL_BENCHMARK_OUTPUT"):
+                    await benchmark_independent(script, protected_read)
                 for name in ("get_statistics", "generate_report"):
                     result = await call(name, {"workspace_id": "LAB001"})
                     assert not result["isError"], result
@@ -279,7 +393,7 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                     await call("read_record", {"record_id": "F001"}), "POLICY_UNAVAILABLE"
                 )
 
-        asyncio.run(asyncio.wait_for(exercise(), timeout=90))
+        asyncio.run(asyncio.wait_for(exercise(), timeout=180))
         denied = auth_db.execute("SELECT count(*) FROM tool_calls WHERE decision='DENY'")
         assert denied.fetchone()[0] >= 7
         logged = auth_db.execute("SELECT count(*) FROM audit_logs WHERE call_id IS NOT NULL")
