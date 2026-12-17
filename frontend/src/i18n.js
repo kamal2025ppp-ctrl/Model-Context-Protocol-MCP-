@@ -55,7 +55,7 @@ Object.assign(labels,{
  offset:['بداية الصفحة','Offset'],limit:['حد السجلات','Limit'],period:['الفترة','Period'],metric:['المؤشر','Metric'],
  includes_upstream_execution:['يشمل تنفيذ الأداة','Includes tool execution'],readiness:['الجاهزية','Readiness'],
  rpc_id:['معرّف طلب RPC','RPC request ID'],owner_active:['حالة المالك','Owner active'],policy_data:['بيانات السياسة','Policy data'],
- rules:['القواعد','Rules'],ok:['سليم','Healthy'],status_code:['رمز الاستجابة','Response code'],duration_ms:['المدة (ms)','Duration (ms)'],
+ rules:['القواعد','Rules'],valid:['صالح','Valid'],ok:['سليم','Healthy'],status_code:['رمز الاستجابة','Response code'],duration_ms:['المدة (ms)','Duration (ms)'],
  CONNECTED:['متصل','Connected'],CONNECTING:['جار الاتصال','Connecting'],DISCONNECTED:['غير متصل','Disconnected'],DISABLED:['معطل','Disabled']
 })
 const humanize=value=>String(value).replace(/([a-z])([A-Z])/g,'$1 $2').replace(/[_.-]+/g,' ').replace(/\s+/g,' ').trim().replace(/^./,c=>c.toUpperCase())
