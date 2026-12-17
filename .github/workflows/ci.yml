@@ -30,18 +30,29 @@ jobs:
       - name: Record resolved versions
         run: python -m pip freeze
       - name: Lint
-        run: python -m ruff check app tests
+        run: python -m ruff check app tests mcp_client
       - name: Format
-        run: python -m ruff format --check app tests
+        run: python -m ruff format --check app tests mcp_client
       - name: Compile
-        run: python -m compileall -q app tests
+        run: python -m compileall -q app tests mcp_client
       - uses: open-policy-agent/setup-opa@v2
         with:
           version: '1.23.0'
       - name: Run tests
         env:
           MCP_SENTINEL_REQUIRE_OPA: '1'
-        run: python -m pytest -q --capture=tee-sys
+          MCP_SENTINEL_BENCHMARK_OUTPUT: data/independent-benchmark.json
+        run: python -m pytest -q --capture=tee-sys --junitxml=data/test-results.xml
+      - name: Upload evaluation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sentinel-evaluation-${{ matrix.os }}
+          path: |
+            data/independent-benchmark.json
+            data/test-results.xml
+          if-no-files-found: warn
+          retention-days: 30
   opa:
     name: OPA CLI smoke check
     runs-on: ubuntu-latest

@@ -41,12 +41,14 @@ ROLE_PERMISSIONS = {
         "reports.read",
         "dashboard.read",
     },
+    "OPERATOR": {"servers.read", "servers.operate"},
     "APPROVER": {"approvals.read", "approvals.review"},
     "AUDITOR": {"calls.read", "events.read", "audit.read", "reports.read", "reports.export"},
 }
 ROLE_NAMES = {
     "SYSTEM_ADMIN": "System Administrator",
     "SECURITY_ADMIN": "Security Administrator",
+    "OPERATOR": "System Operator",
     "APPROVER": "Approver",
     "AUDITOR": "Auditor",
 }

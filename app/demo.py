@@ -20,6 +20,7 @@ from app.config.codespaces import codespace_origin
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
+from app.demo_independent import setup_independent
 from app.discovery import store as discovery
 from app.discovery.catalog import read_catalog
 from app.discovery.definitions import canonical_json, fingerprint
@@ -36,7 +37,7 @@ ACCOUNTS = (
     ("demo-security", "Security Operations", "SECURITY_ADMIN"),
     ("demo-approver", "Approval Reviewer", "APPROVER"),
     ("demo-auditor", "Compliance Auditor", "AUDITOR"),
-    ("demo-operator", "Lab Operator", "SYSTEM_ADMIN"),
+    ("demo-operator", "Lab Operator", "OPERATOR"),
 )
 
 
@@ -308,6 +309,28 @@ def exercise_gateway(app, origin, credential, names):
         client.delete("/mcp", headers=headers).raise_for_status()
 
 
+def repair_demo_roles(path: Path):
+    """Restore the documented fixture roles on a validated isolated demo resume."""
+    initialize(path)
+    with Database(path).session(write=True) as db:
+        admin = db.execute(
+            """SELECT u.id FROM users u JOIN roles r ON r.id=u.role_id
+            WHERE u.username='demo-admin' AND u.is_active=1 AND r.code='SYSTEM_ADMIN'"""
+        ).fetchone()
+        if admin is None:
+            print("Demo admin is not active; fixture roles were not changed.", flush=True)
+            return
+        for username, _, expected in ACCOUNTS:
+            row = db.execute(
+                """SELECT u.id,r.code FROM users u JOIN roles r ON r.id=u.role_id
+                WHERE u.username=?""",
+                (username,),
+            ).fetchone()
+            if row is not None and row["code"] != expected:
+                users.update_user(db, admin[0], row["id"], {"role": expected})
+                print(f"Restored demo role: {username} -> {expected}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True, help="New, unused demo directory")
@@ -332,6 +355,7 @@ def main():
         if path.parent != directory or profiles.parent != directory:
             parser.error("Invalid demo path")
         verify_engine(OpaEngine(), trusted_source())
+        repair_demo_roles(path)
         print("Resuming existing demo; use the password from its initial setup.", flush=True)
     else:
         password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
@@ -345,6 +369,8 @@ def main():
         (path.parent / ".sentinel-demo.json").write_text(
             json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
         )
+    if args.codespaces:
+        asyncio.run(setup_independent(path, profiles, ROOT / "mcp_servers" / "independent"))
     print("Isolated demo: synthetic historical fixtures + actual gateway calls.", flush=True)
     print("URL:", origin + "/ui/", flush=True)
     print("Database:", path, flush=True)

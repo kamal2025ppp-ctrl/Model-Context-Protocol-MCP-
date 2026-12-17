@@ -96,6 +96,27 @@ def list_requests(db, offset, limit, status=None, agent_id=None):
     }
 
 
+def my_decisions(db, actor, offset, limit):
+    """Return only the authenticated reviewer's recorded decisions, not the audit log."""
+    source = """ FROM audit_logs l
+    LEFT JOIN approval_requests a ON l.object_ref = 'approval:' || a.id
+    LEFT JOIN tool_calls c ON c.id = l.call_id
+    LEFT JOIN agents g ON g.id = c.agent_id
+    WHERE l.user_id=? AND l.outcome='SUCCESS'
+    AND l.event_code IN ('APPROVAL_APPROVED','APPROVAL_REJECTED','APPROVAL_INVALIDATED')"""
+    total = db.execute("SELECT count(*)" + source, (actor,)).fetchone()[0]
+    rows = db.execute(
+        """SELECT l.id, a.id AS approval_id, c.tool_name, g.name AS agent_name,
+        CASE l.event_code WHEN 'APPROVAL_APPROVED' THEN 'APPROVED'
+        WHEN 'APPROVAL_REJECTED' THEN 'REJECTED'
+        ELSE 'INVALIDATED' END AS status, l.created_at AS reviewed_at"""
+        + source
+        + " ORDER BY l.created_at DESC,l.id DESC LIMIT ? OFFSET ?",
+        (actor, limit, offset),
+    )
+    return {"items": [dict(row) for row in rows], "total": total, "offset": offset, "limit": limit}
+
+
 def stats(db):
     now = timestamp()
     counts = dict.fromkeys(

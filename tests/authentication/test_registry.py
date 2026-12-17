@@ -284,3 +284,43 @@ def test_server_shutdown_closes_child(auth_path, profile_path):
         response = client.post(f"{PREFIX}/servers/{server_id}/connect", headers=headers(client))
         assert response.status_code == 200
     assert not app.state.stdio_pool.connections
+
+
+def test_operator_can_operate_but_not_administer_servers(registry_client):
+    client = registry_client
+    login(client)
+    url = PREFIX + "/servers"
+    result = client.post(
+        url, headers=headers(client), json={"name": "Fixture", "profile_key": "fixture"}
+    )
+    assert result.status_code == 201
+    server = f"{url}/{result.json()['id']}"
+    result = client.post(
+        PREFIX + "/users",
+        headers=headers(client),
+        json={
+            "username": "operator",
+            "display_name": "Operator",
+            "password": PASSWORD,
+            "role": "OPERATOR",
+        },
+    )
+    assert result.status_code == 201
+    login(client, "operator")
+    assert client.get(url).status_code == 200
+    assert client.get(url + "/overview").json()["total"] == 1
+    assert client.get(server).status_code == 200
+    assert client.post(server + "/connect", headers=headers(client)).status_code == 200
+    assert client.post(server + "/test", headers=headers(client)).status_code == 200
+    assert client.post(server + "/disconnect", headers=headers(client)).status_code == 200
+    assert (
+        client.patch(server, headers=headers(client), json={"is_enabled": False}).status_code == 403
+    )
+    assert (
+        client.post(
+            url, headers=headers(client), json={"name": "Other", "profile_key": "fixture"}
+        ).status_code
+        == 403
+    )
+    for path in ("/users", "/agents", "/policies", "/approvals", "/audit", "/dashboard/overview"):
+        assert client.get(PREFIX + path).status_code == 403

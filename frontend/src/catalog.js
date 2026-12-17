@@ -1,4 +1,4 @@
-export const roles=['SYSTEM_ADMIN','SECURITY_ADMIN','APPROVER','AUDITOR']
+export const roles=['SYSTEM_ADMIN','SECURITY_ADMIN','APPROVER','AUDITOR','OPERATOR']
 export const decisions=['ALLOW','DENY','REQUIRE_APPROVAL','PENDING']
 export const execution=['NOT_SENT','DISPATCHED','SUCCEEDED','FAILED','UNKNOWN']
 export const responses=['NOT_RECEIVED','RELEASED','BLOCKED','ERROR']

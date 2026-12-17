@@ -13,6 +13,7 @@ from app.services import servers
 
 router = APIRouter(prefix="/servers", tags=["MCP servers"])
 READ = ("servers.manage", "servers.read")
+OPERATE = ("servers.manage", "servers.operate")
 Offset = Annotated[int, Query(ge=0, le=100000)]
 Limit = Annotated[int, Query(ge=1, le=100)]
 
@@ -46,6 +47,18 @@ async def create(body: ServerCreate, request: Request) -> dict:
             return _state(pool, item)
 
 
+@router.get("/overview")
+async def overview(request: Request) -> dict:
+    pool = request.app.state.stdio_pool
+    async with pool.lock:
+        with authorized_session(request, READ) as (db, _):
+            counts = dict.fromkeys(("CONNECTED", "CONNECTING", "DISCONNECTED", "DISABLED"), 0)
+            for row in db.execute("SELECT id,is_enabled FROM mcp_servers"):
+                state = pool.state(row["id"]) if row["is_enabled"] else "DISABLED"
+                counts[state] += 1
+            return {"total": sum(counts.values()), "states": counts, "as_of": timestamp()}
+
+
 @router.get("/{server_id}")
 @router.get("/{server_id}/status")
 async def detail(server_id: int, request: Request) -> dict:
@@ -71,7 +84,7 @@ async def update(server_id: int, body: ServerUpdate, request: Request) -> dict:
 async def _operation(server_id: int, request: Request, operation: str) -> dict:
     pool = request.app.state.stdio_pool
     async with pool.lock:
-        with authorized_session(request, "servers.manage", write=True) as (db, actor):
+        with authorized_session(request, OPERATE, write=True) as (db, actor):
             item = servers.get_server(db, server_id)
             actor_id = actor["user_id"]
             if operation != "DISCONNECT" and not item["is_enabled"]:
@@ -86,7 +99,7 @@ async def _operation(server_id: int, request: Request, operation: str) -> dict:
                 await pool.disconnect(server_id)
             else:
                 await pool.ping(server_id)
-            with authorized_session(request, "servers.manage", write=True) as (db, actor):
+            with authorized_session(request, OPERATE, write=True) as (db, actor):
                 if operation != "DISCONNECT":
                     db.execute(
                         "UPDATE mcp_servers SET last_seen_at=? WHERE id=?",
