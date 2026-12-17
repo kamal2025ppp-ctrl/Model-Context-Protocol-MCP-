@@ -30,11 +30,11 @@ jobs:
       - name: Record resolved versions
         run: python -m pip freeze
       - name: Lint
-        run: python -m ruff check app tests
+        run: python -m ruff check app tests mcp_client
       - name: Format
-        run: python -m ruff format --check app tests
+        run: python -m ruff format --check app tests mcp_client
       - name: Compile
-        run: python -m compileall -q app tests
+        run: python -m compileall -q app tests mcp_client
       - uses: open-policy-agent/setup-opa@v2
         with:
           version: '1.23.0'
