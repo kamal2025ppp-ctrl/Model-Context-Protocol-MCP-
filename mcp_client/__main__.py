@@ -69,7 +69,7 @@ async def run(endpoint, credential):
                 if identifier:
                     pending = (name, arguments, identifier)
                     print("Review this ID using an approver account in the Sentinel dashboard.")
-            elif choice == "3" or not result.get("isError"):
+            elif choice == "3" and not result.get("isError"):
                 pending = None
 
 

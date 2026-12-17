@@ -22,6 +22,15 @@ from app.services import agents
 from mcp_client.client import connect
 
 PREFIX = "/api/v1"
+BINDINGS = {
+    "read_record": ("read", "record_id"),
+    "search_records": ("read", "workspace_id"),
+    "create_record": ("write", "record_id"),
+    "update_record": ("write", "record_id"),
+    "delete_record": ("write", "record_id"),
+    "get_statistics": ("read", "workspace_id"),
+    "generate_report": ("read", "workspace_id"),
+}
 
 
 @contextmanager
@@ -54,16 +63,6 @@ def login(client, origin, username="admin"):
     )
     assert response.status_code == 200, response.text
     return {"Origin": origin, "X-CSRF-Token": client.cookies["sentinel_csrf"]}
-
-BINDINGS = {
-    "read_record": ("read", "record_id"),
-    "search_records": ("read", "workspace_id"),
-    "create_record": ("write", "record_id"),
-    "update_record": ("write", "record_id"),
-    "delete_record": ("write", "record_id"),
-    "get_statistics": ("read", "workspace_id"),
-    "generate_report": ("read", "workspace_id"),
-}
 
 
 def test_independent_server(auth_path, auth_db, tmp_path):
@@ -145,12 +144,13 @@ def test_independent_server(auth_path, auth_db, tmp_path):
         draft = policy(client, h, rules)
         response = operation(client, h, draft, "activate")
         assert response.status_code == 200, response.text
+
         async def exercise():
             async with connect(origin + "/mcp", token) as mcp:
                 visible = await mcp.list_tools()
+                allowed = ("read_record", "get_statistics", "generate_report", "update_record")
                 assert {item["name"] for item in visible} == {
-                    tools[name]["public_name"]
-                    for name in ("read_record", "get_statistics", "generate_report", "update_record")
+                    tools[name]["public_name"] for name in allowed
                 }
 
                 async def call(name, args, approval_id=None):
