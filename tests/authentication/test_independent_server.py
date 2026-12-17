@@ -5,8 +5,9 @@ import json
 import os
 import shutil
 import socket
+import sqlite3
 import sys
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from pathlib import Path
 from threading import Thread
 from time import monotonic, sleep
@@ -88,7 +89,13 @@ def test_independent_server(auth_path, auth_db, tmp_path):
     owner = auth_db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
     agent = agents.create_agent(auth_db, owner, "Independent integration agent", owner)
     token = agents.issue(auth_db, owner, agent["id"])["credential"]
+    restricted = agents.create_agent(auth_db, owner, "Unprivileged integration agent", owner)
+    restricted_token = agents.issue(auth_db, owner, restricted["id"])["credential"]
     with live_gateway(auth_path, profile) as (client, origin):
+        unauthenticated = client.post("/mcp", json={})
+        assert unauthenticated.status_code == 401
+        invalid = client.post("/mcp", headers={"Authorization": "Bearer invalid"}, json={})
+        assert invalid.status_code == 401
         h = login(client, origin)
         add_security(client, h)
         response = client.post(
@@ -130,17 +137,27 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                 },
             )
             assert response.status_code == 200, response.text
-            if name in ("read_record", "get_statistics", "generate_report", "update_record"):
+            if name != "delete_record":
                 rules.append(
                     {
                         "agent_id": agent["id"],
                         "tool_name": tool["public_name"],
                         "definition_hash": version["definition_hash"],
                         "action": action,
-                        "resource": "F001" if arg == "record_id" else "LAB001",
+                        "resource": (
+                            "T001"
+                            if name == "create_record"
+                            else "F001"
+                            if arg == "record_id"
+                            else "LAB001"
+                        ),
                         "effect": "REQUIRE_APPROVAL" if name == "update_record" else "ALLOW",
                     }
                 )
+        read_rule = next(
+            rule for rule in rules if rule["tool_name"] == tools["read_record"]["public_name"]
+        )
+        rules.append({**read_rule, "resource": "T001"})
         draft = policy(client, h, rules)
         response = operation(client, h, draft, "activate")
         assert response.status_code == 200, response.text
@@ -148,14 +165,35 @@ def test_independent_server(auth_path, auth_db, tmp_path):
         async def exercise():
             async with connect(origin + "/mcp", token) as mcp:
                 visible = await mcp.list_tools()
-                allowed = ("read_record", "get_statistics", "generate_report", "update_record")
                 assert {item["name"] for item in visible} == {
-                    tools[name]["public_name"] for name in allowed
+                    tool["public_name"] for name, tool in tools.items() if name != "delete_record"
                 }
+                async with connect(origin + "/mcp", restricted_token) as unprivileged:
+                    assert await unprivileged.list_tools() == []
+                    denied = await unprivileged.call(
+                        tools["read_record"]["public_name"], {"record_id": "F001"}
+                    )
+                    assert denied["_meta"]["sentinelDecision"] == "DENY"
 
                 async def call(name, args, approval_id=None):
                     return await mcp.call(tools[name]["public_name"], args, approval_id)
 
+                def denied_without_dispatch(result, reason):
+                    assert result["isError"], result
+                    assert result["_meta"]["sentinelDecision"] == "DENY", result
+                    assert result["content"][0]["text"] == reason, result
+                    row = auth_db.execute(
+                        "SELECT execution_status FROM tool_calls WHERE id=?",
+                        (result["_meta"]["sentinelCallId"],),
+                    ).fetchone()
+                    assert row[0] == "NOT_SENT"
+
+                denied_without_dispatch(
+                    await call("read_record", {"record_id": 1}), "INVALID_SCHEMA"
+                )
+                denied_without_dispatch(
+                    await call("read_record", {"record_id": "F003"}), "POLICY_DENY"
+                )
                 result = await call("read_record", {"record_id": "F001"})
                 assert not result["isError"], result
                 assert result["structuredContent"]["value"] == "Inspection complete"
@@ -163,9 +201,17 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                     result = await call(name, {"workspace_id": "LAB001"})
                     assert not result["isError"], result
                     assert result["structuredContent"]["record_count"] == 3
-                result = await call("delete_record", {"record_id": "F001"})
-                assert result["isError"]
-                assert result["_meta"]["sentinelDecision"] == "DENY"
+                created = {"record_id": "T001", "value": "Synthetic test record"}
+                result = await call("create_record", created)
+                assert not result["isError"], result
+                assert result["structuredContent"] == created
+                found = await call(
+                    "search_records", {"workspace_id": "LAB001", "query": "Synthetic test record"}
+                )
+                assert found["structuredContent"]["items"] == [created]
+                denied_without_dispatch(
+                    await call("delete_record", {"record_id": "F001"}), "POLICY_DENY"
+                )
                 unchanged = await call("read_record", {"record_id": "F001"})
                 assert unchanged["structuredContent"]["value"] == "Inspection complete"
                 args = {"record_id": "F001", "value": "Approved change"}
@@ -181,6 +227,10 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                     json={"note": "Reviewed synthetic update"},
                 )
                 assert response.status_code == 200, response.text
+                changed = {**args, "value": "Different synthetic value"}
+                denied_without_dispatch(
+                    await call("update_record", changed, approval_id), "APPROVAL_CONTEXT_CHANGED"
+                )
                 result = await call("update_record", args, approval_id)
                 assert not result["isError"], result
                 assert result["structuredContent"] == args
@@ -189,8 +239,48 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                 updated = await call("read_record", {"record_id": "F001"})
                 assert updated["structuredContent"] == args
 
+                rejected_args = {**args, "value": "Rejected synthetic update"}
+                request = await call("update_record", rejected_args)
+                rejected_id = request["_meta"]["sentinelApprovalId"]
+                response = client.post(
+                    f"{PREFIX}/approvals/{rejected_id}/reject",
+                    headers=reviewer,
+                    json={"note": "Synthetic rejection"},
+                )
+                assert response.status_code == 200, response.text
+                denied_without_dispatch(
+                    await call("update_record", rejected_args, rejected_id), "APPROVAL_REJECTED"
+                )
+                unchanged = await call("read_record", {"record_id": "F001"})
+                assert unchanged["structuredContent"] == args
+
+                # Seed inert test markers directly in the disposable tool database.
+                # No real secrets or instructions are used; do not alter live data.
+                tool_db = isolated / "data" / "tool_server.sqlite3"
+                for marker, reason in (
+                    ("password=synthetic-fixture", "RESPONSE_SENSITIVE_DATA"),
+                    ("system prompt", "RESPONSE_SUSPICIOUS_CONTENT"),
+                ):
+                    with closing(sqlite3.connect(tool_db)) as db, db:
+                        db.execute("UPDATE records SET value=? WHERE record_id='T001'", (marker,))
+                    blocked = await call("read_record", {"record_id": "T001"})
+                    assert blocked["isError"], blocked
+                    assert blocked["_meta"]["sentinelResponseStatus"] == "BLOCKED"
+                    assert blocked["content"][0]["text"] == reason
+                    assert "structuredContent" not in blocked
+                    assert marker not in json.dumps(blocked)
+
+                # Disable the active policy through the real authorized management API.
+                security = login(client, origin, "security")
+                response = operation(client, security, draft, "deactivate")
+                assert response.status_code == 200, response.text
+                assert await mcp.list_tools() == []
+                denied_without_dispatch(
+                    await call("read_record", {"record_id": "F001"}), "POLICY_UNAVAILABLE"
+                )
+
         asyncio.run(asyncio.wait_for(exercise(), timeout=90))
         denied = auth_db.execute("SELECT count(*) FROM tool_calls WHERE decision='DENY'")
-        assert denied.fetchone()[0] >= 2
+        assert denied.fetchone()[0] >= 7
         logged = auth_db.execute("SELECT count(*) FROM audit_logs WHERE call_id IS NOT NULL")
         assert logged.fetchone()[0] >= 5
