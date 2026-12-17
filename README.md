@@ -1,8 +1,8 @@
-# MCP Sentinel — Backend
+# MCP Sentinel — Integrated research prototype
 
 Local graduation-project prototype: zero-trust gateway for MCP tools.
 
-**Milestone: database, administrative authentication, fixed RBAC, MCP registry, tool discovery, gateway preflight, OPA policy decisions, human approvals, inspected tool execution, security observability, analytics APIs, maintenance and backend validation.** No dashboard UI, independent MCP client or tool server has been implemented yet. Do not use this prototype as a production security product.
+**Milestone: database, administrative authentication, fixed RBAC, MCP registry, tool discovery, gateway preflight, OPA policy decisions, human approvals, inspected tool execution, security observability, analytics APIs, maintenance and backend validation.** The real Vue dashboard, independent official SDK client and bundled independent stdio tool server are implemented and covered by loopback integration tests. Do not use this prototype as a production security product.
 
 - Python 3.12, FastAPI, Uvicorn, SQLite (stdlib), MCP SDK v1, OPA/Rego v1, JSON Schema Draft 2020-12.
 - Target protocol revision: 2025-11-25.
@@ -37,3 +37,12 @@ See [docs/frontend.md](docs/frontend.md) for the real API-connected dashboard, i
 [Open MCP Sentinel in Codespaces](https://codespaces.new/kamal2025ppp-ctrl/Model-Context-Protocol-MCP-)
 
 See [the private Codespaces demo instructions](docs/codespaces.md). The real FastAPI server, Vue dashboard, OPA, local MCP tools and isolated SQLite database start automatically. Keep the forwarded port private.
+
+## Evaluation and demonstration
+
+- [Full-system security evaluation](docs/full-system-evaluation.md)
+- [Measured CI results and implementation traceability](docs/evaluation-results.md)
+- [Performance methodology](docs/performance-evaluation.md)
+- [MCP Client](docs/mcp-client.md)
+- [Independent tool server](docs/independent-tool-server.md)
+- [Demonstration and handover checklist](docs/demonstration.md)

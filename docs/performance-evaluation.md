@@ -58,3 +58,8 @@ Linux Locust smoke: 296 requests, zero failures, p95 180 ms, approximately
 19.936 requests/sec, sampled test/gateway tree peak 190.79 MiB.
 These are actual earlier fixture measurements, not measurements of the new
 independent read_record benchmark.
+
+## Recorded independent-server results
+
+See [evaluation-results.md](evaluation-results.md) for the verified run at revision
+973743f0ee7c873f3f59ca8e8d77b9d1a0fea21d and the actual platform-specific measurements.

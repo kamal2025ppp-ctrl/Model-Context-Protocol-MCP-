@@ -44,8 +44,8 @@ mkdir -p data
 
 For the entire suite, run pytest with no path and an alternative JUnit filename.
 The report contains actual pytest outcomes; it is not fabricated evidence.
-The new acceptance matrix is a specification until the relevant CI or local
-run passes. Retain the tested revision, test output, OS and dependency versions.
+The matrix passed in the verified Backend CI run documented in evaluation-results.md.
+It remains the expected-outcome specification for future runs. Retain the tested revision, test output, OS and dependency versions.
 Performance evaluation on the target Windows workstation remains separate.
 
 ## Manual demonstration
