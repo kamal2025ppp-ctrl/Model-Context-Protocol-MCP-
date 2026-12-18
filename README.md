@@ -46,3 +46,7 @@ See [the private Codespaces demo instructions](docs/codespaces.md). The real Fas
 - [MCP Client](docs/mcp-client.md)
 - [Independent tool server](docs/independent-tool-server.md)
 - [Demonstration and handover checklist](docs/demonstration.md)
+
+## AI agent (local laboratory)
+
+See [docs/ai-agent.md](docs/ai-agent.md) for the provider-independent CLI, approval workflow and offline/real API test boundaries.
