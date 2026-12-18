@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai_agent.contracts import AgentError, decode
 from ai_agent.engine import catalog
 from ai_agent.ollama import OllamaPlanner
-
 from app.authentication.errors import AuthError
 from app.authorization.permissions import authorized_session
 from app.gateway import transport
