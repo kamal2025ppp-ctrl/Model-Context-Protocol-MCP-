@@ -3,6 +3,7 @@ import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ShieldCheck, Shield, Circle, Menu, Sun, Moon, LogOut, LayoutDashboard, Users, Bot, Server, Wrench, ScanSearch, Activity, ShieldAlert, FileLock2, UserCheck, ClipboardList, ChartNoAxesCombined, Settings, Bell, UserCircle } from 'lucide-vue-next'
 const icons={ShieldCheck,Shield,Circle,Menu,Sun,Moon,LogOut,LayoutDashboard,Users,Bot,Server,Wrench,ScanSearch,Activity,ShieldAlert,FileLock2,UserCheck,ClipboardList,ChartNoAxesCombined,Settings,Bell,UserCircle}
+import ChatDock from './components/ChatDock.vue'
 import { session, can, logout } from './api'
 import { modules, approverModules, operatorModules, title } from './routes'
 import { tr, lang, theme, roleLabel, errorText } from './i18n'
@@ -29,6 +30,7 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
    <div class="brand"><div class="logo"><icons.ShieldCheck :size="31" :stroke-width="1.8"/></div><div class="brand-text"><strong>MCP Sentinel</strong><small>{{tr('بوابة الثقة الصفرية','ZERO-TRUST GATEWAY')}}</small></div></div>
    <div class="nav-caption">{{tr('مساحة العمل','WORKSPACE')}}</div>
    <nav :aria-label="tr('مساحة العمل','Workspace')"><RouterLink v-for="m in nav" :key="m.key" :data-nav="m.key" :to="'/'+m.key" :aria-label="tr(m.ar,m.en)" :title="tr(m.ar,m.en)" :class="{selected:route.path==='/'+m.key || route.path.startsWith('/'+m.key+'/')}"><component :is="icons[m.icon] || icons.Circle" :size="19"/><span>{{tr(m.ar,m.en)}}</span></RouterLink></nav>
+   <ChatDock v-if="session.demo && can('agents.manage')" :key="session.user.id" @open="mobile=false"/>
    <div class="sidebar-foot"><icons.Shield :size="16"/><span>{{tr("مساحة عمل أمنية خاصة","Private security workspace")}}</span></div>
   </aside>
   <div class="main">

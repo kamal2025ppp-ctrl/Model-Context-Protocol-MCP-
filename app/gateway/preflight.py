@@ -14,9 +14,9 @@ from app.discovery.catalog import read_catalog
 from app.discovery.definitions import canonical_json, fingerprint, inspect_definition
 from app.gateway.context import current_tool, require_unchanged
 from app.gateway.execution import execute, mark_dispatch, settings
+from app.gateway.identity import gateway_agent, gateway_credential
 from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
-from app.services.agents import require_agent
 from app.validators.arguments import validate_arguments
 
 
@@ -95,13 +95,12 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
     """Evaluate policy after preflight and dispatch only after commit."""
     database = request.app.state.auth.database
     pool = request.app.state.stdio_pool
-    authorization = request.headers.get("authorization")
     started = perf_counter()
     async with pool.lock:
         with database.session() as db:
-            agent = require_agent(db, authorization)
+            agent = gateway_agent(db, request)
             request.app.state.mcp_sessions.require(
-                session_id, agent["id"], authorization.partition(" ")[2]
+                session_id, agent["id"], gateway_credential(request)
             )
             row = current_tool(db, name)
             action = resource = None
@@ -157,9 +156,9 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                 except (AuthError, KeyError):
                     decision, reason = "DENY", "POLICY_UNAVAILABLE"
         with database.session(write=True) as db:
-            agent = require_agent(db, authorization)
+            agent = gateway_agent(db, request)
             request.app.state.mcp_sessions.require(
-                session_id, agent["id"], authorization.partition(" ")[2]
+                session_id, agent["id"], gateway_credential(request)
             )
             if stored_mismatch:
                 store.fail_discovery(db, None, row["server_id"], reason)

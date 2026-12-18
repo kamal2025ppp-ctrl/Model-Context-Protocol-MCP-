@@ -17,6 +17,7 @@ from app.api.v1.agents import router as agents_router
 from app.api.v1.analytics import router as analytics_router
 from app.api.v1.approvals import router as approvals_router
 from app.api.v1.auth import router
+from app.api.v1.chat import router as chat_router
 from app.api.v1.discovery import router as discovery_router
 from app.api.v1.maintenance import router as maintenance_router
 from app.api.v1.observability import router as observability_router
@@ -147,6 +148,8 @@ def create_app(
     app.include_router(analytics_router, prefix="/api/v1")
     app.include_router(maintenance_router, prefix="/api/v1")
     app.include_router(readiness_router, prefix="/api/v1")
+    if demo_mode:
+        app.include_router(chat_router, prefix="/api/v1")
     app.include_router(mcp_router)
     dist = Path(__file__).resolve().parents[1] / "frontend" / "dist"
     if (dist / "index.html").is_file():

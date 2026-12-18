@@ -33,6 +33,48 @@ const copy = {
 
 const $ = id => document.getElementById(id)
 let lang = 0, gateway, tools = [], threads = [], current, counter = 0, busy = false
+const embedded = window.parent !== window && new URLSearchParams(location.search).has('dashboard')
+if (embedded) {
+  lang = localStorage.getItem('sentinel-language') === 'en' ? 1 : 0
+  document.body.classList.add('embedded')
+  Object.assign(copy, {
+    title: ['اختر وكيلًا', 'Choose an agent'],
+    intro: ['اتصل بأحد وكلائك النشطين باستخدام جلسة لوحة التحكم.', 'Connect with an active agent you own using your dashboard session.'],
+    key: ['وكيل MCP', 'MCP agent'],
+    privacy: ['تُحفظ المحادثة مؤقتًا في هذه الصفحة. تسجّل البوابة الاستدعاءات للتدقيق.', 'Chats stay in this page. The gateway audits calls.'],
+    error: ['تعذر الاتصال. تحقق من جلسة الدخول وصلاحيات الوكيل.', 'Connection failed. Check your session and agent access.'],
+    exit: ['تبديل الوكيل', 'Switch agent'],
+    none: ['لا يوجد وكيل نشط تملكه.', 'You have no active agents.'],
+    loading: ['جارٍ تحميل الوكلاء…', 'Loading agents…'],
+    switch: ['تبديل الوكيل يمسح المحادثات المحلية. متابعة؟', 'Switching agents clears local chats. Continue?']
+  })
+  $('key').disabled = $('key').hidden = true
+  document.querySelector('label[for=key]').htmlFor = 'agent'
+  $('agent').hidden = false
+  window.addEventListener('keydown', event => {
+    if (event.key === 'Escape') parent.postMessage('sentinel:minimize', location.origin)
+  })
+}
+
+async function loadAgents() {
+  busy = true
+  render()
+  $('agent').add(new Option(t('loading'), ''))
+  try {
+    const response = await fetch('/api/v1/chat/agents', { cache: 'no-store', redirect: 'error' })
+    if (!response.ok) throw new Error('session')
+    const {items} = await response.json()
+    $('agent').replaceChildren()
+    for (const item of items) $('agent').add(new Option(item.name, String(item.id)))
+    if (!items.length) $('error').textContent = t('none')
+    else $('agent').disabled = busy = false
+  } catch {
+    $('agent').replaceChildren()
+    $('error').textContent = t('error')
+  }
+  render()
+}
+
 const t = key => copy[key][lang]
 
 function add(parent, tag, value, handler) {
@@ -128,11 +170,12 @@ $('connect').onsubmit = async event => {
   if (busy) return
   busy = true
   $('error').textContent = ''
-  gateway = new Gateway($('key').value.trim())
+  gateway = embedded ? new Gateway(null, Number($('agent').value)) : new Gateway($('key').value.trim())
   $('key').value = ''
   render()
   try {
     tools = await gateway.open()
+    if (embedded) document.querySelector('header strong').textContent = $('agent').selectedOptions[0].text
     busy = false
     create()
   } catch {
@@ -160,9 +203,11 @@ $('composer').onsubmit = event => {
   execute(input, planFor(input, tools))
 }
 $('exit').onclick = () => {
+  if (embedded && threads.some(thread => thread.turns.length) && !confirm(t('switch'))) return
   gateway.close()
   location.reload()
 }
 window.addEventListener('pagehide', () => gateway?.close())
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
-render()
+if (embedded) loadAgents()
+else render()

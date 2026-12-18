@@ -5,10 +5,10 @@ import json
 
 from app.authentication.errors import AuthError
 from app.discovery.definitions import inspect_definition, walk
+from app.gateway.identity import gateway_agent, gateway_credential
 from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
 from app.schemas.discovery import ResourceBinding
-from app.services.agents import require_agent
 from app.validators.arguments import UNSUPPORTED
 
 
@@ -53,10 +53,9 @@ def _candidates(db, pool):
 async def visible_tools(request):
     database = request.app.state.auth.database
     pool = request.app.state.stdio_pool
-    authorization = request.headers.get("authorization")
     async with pool.lock:
         with database.session() as db:
-            agent = require_agent(db, authorization)
+            agent = gateway_agent(db, request)
             policy = active_policy(db)
             if policy is None:
                 return []
@@ -75,11 +74,11 @@ async def visible_tools(request):
         except AuthError:
             return []
         with database.session() as db:
-            current_agent = require_agent(db, authorization)
+            current_agent = gateway_agent(db, request)
             request.app.state.mcp_sessions.require(
                 request.headers.get("mcp-session-id"),
                 current_agent["id"],
-                authorization.partition(" ")[2],
+                gateway_credential(request),
             )
             latest = active_policy(db)
             if latest is None or latest != policy:

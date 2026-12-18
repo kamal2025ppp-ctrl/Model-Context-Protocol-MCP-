@@ -59,3 +59,11 @@ pre,#composer{background:#1a2023;border:1px solid #394345;border-radius:12px;pad
  #suggestions{flex-wrap:nowrap;overflow:auto}#suggestions button{white-space:nowrap}
  #composer{padding:6px}.bar{padding:6px 4%}
 }
+#agent{display:block;width:100%;padding:12px;border-radius:8px;background:#20292b;color:#eef2f1;border:1px solid #405152;font:inherit;margin-top:8px}
+.embedded header a,.embedded #connect small{display:none}
+.embedded header strong{font-size:14px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:45%}
+.embedded header{padding:8px 12px}
+.embedded #connect{padding:24px}
+.embedded #welcome{padding-top:clamp(12px,7vh,56px)}
+.embedded header:has(#exit[hidden]) strong{display:none}
+.embedded header:has(#exit[hidden]) span{width:auto;order:0}
