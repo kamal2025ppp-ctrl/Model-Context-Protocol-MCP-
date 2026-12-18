@@ -189,7 +189,7 @@ class TestProviders(unittest.IsolatedAsyncioTestCase):
             with self.subTest(kind=kind):
                 requests = []
 
-                def handle(request):
+                def handle(request, host=host, kind=kind, requests=requests, reply=reply):
                     self.assertEqual(request.url.host, host)
                     self.assertEqual(request.url.scheme, "https")
                     self.assertNotIn(CREDENTIAL.encode(), request.content)
@@ -235,7 +235,7 @@ class TestProviders(unittest.IsolatedAsyncioTestCase):
         for kind, reply in (("openai", multi), ("anthropic", truncated), ("openai", invalid)):
             provider = HttpProvider(
                 kind, "test-model", KEY,
-                transport=httpx.MockTransport(lambda Req: httpx.Response(200, json=reply)),
+                transport=httpx.MockTransport(lambda _request, reply=reply: httpx.Response(200, json=reply)),
             )
             with self.assertRaises(AgentError):
                 await provider.complete("read", (), ())

@@ -6,6 +6,7 @@ import json
 import os
 from dataclasses import asdict
 from getpass import getpass
+from unicodedata import category
 
 from ai_agent.engine import Agent
 from ai_agent.providers import HttpProvider
@@ -32,8 +33,15 @@ async def console(args, token, key):
                 result = await agent.run(prompt)
             else:
                 continue
-            # JSON ensures terminal escape/control characters cannot be executed.
-            print(json.dumps(asdict(result), ensure_ascii=True, indent=2))
+            # Preserve Arabic text while escaping terminal and bidi control characters.
+            encoded = json.dumps(asdict(result), ensure_ascii=False, indent=2)
+            print(
+                "".join(
+                    char if char == "\n" or category(char) not in {"Cc", "Cf"}
+                    else f"\\u{ord(char):04x}"
+                    for char in encoded
+                )
+            )
 
 
 def main():
