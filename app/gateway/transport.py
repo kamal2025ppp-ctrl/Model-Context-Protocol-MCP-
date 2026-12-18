@@ -10,24 +10,26 @@ from mcp.types import InitializeResult, ServerCapabilities
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
 from app.discovery.definitions import NAME
+from app.gateway.identity import gateway_agent, gateway_credential
 from app.gateway.messages import MAX_BYTES, RpcError, decode, error_response, result
 from app.gateway.preflight import admit
 from app.gateway.visibility import visible_tools
 from app.mcp_adapter.stdio_pool import PROTOCOL
-from app.services.agents import require_agent
 
 router = APIRouter(tags=["MCP gateway"])
 
 
 def _identity(request):
     origin = request.headers.get("origin")
-    if origin is not None and origin != request.app.state.origin:
+    if not hasattr(request.state, "dashboard_agent") and origin not in (
+        None,
+        request.app.state.origin,
+    ):
         raise AuthError(403, "ORIGIN_INVALID")
-    authorization = request.headers.get("authorization")
     database = request.app.state.auth.database
     try:
         with database.session() as db:
-            agent = require_agent(db, authorization)
+            agent = gateway_agent(db, request)
     except AuthError:
         if request.app.state.rate_guard.sample_denial():
             with database.session(write=True) as db:
@@ -38,7 +40,7 @@ def _identity(request):
                     (timestamp(),),
                 )
         raise
-    return agent, authorization.partition(" ")[2]
+    return agent, gateway_credential(request)
 
 
 def _session(request, agent, credential):

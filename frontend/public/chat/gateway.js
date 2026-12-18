@@ -5,16 +5,28 @@ export class Gateway {
   #sid
   #sequence = 0
 
-  constructor(key) {
+  #url
+  #csrf
+
+  constructor(key, agentId = null) {
+    this.#url = '/mcp'
+    if (agentId !== null) {
+      if (!Number.isSafeInteger(agentId) || agentId <= 0) throw new Error('agent')
+      this.#url = '/api/v1/chat/' + agentId + '/mcp'
+      const cookie = document.cookie.split('; ').find(item => item.startsWith('sentinel_csrf='))
+      this.#csrf = cookie ? decodeURIComponent(cookie.slice('sentinel_csrf='.length)) : ''
+    }
     this.#key = key
   }
 
   #headers() {
     const headers = {
-      Authorization: 'Bearer ' + this.#key,
+
       Accept: 'application/json, text/event-stream',
       'Content-Type': 'application/json'
     }
+    if (this.#csrf !== undefined) headers['X-CSRF-Token'] = this.#csrf
+    else headers.Authorization = 'Bearer ' + this.#key
     if (this.#sid) {
       headers['Mcp-Session-Id'] = this.#sid
       headers['MCP-Protocol-Version'] = protocol
@@ -24,7 +36,7 @@ export class Gateway {
 
   async #rpc(method, params, notification = false) {
     const id = notification ? undefined : ++this.#sequence
-    const response = await fetch('/mcp', {
+    const response = await fetch(this.#url, {
       method: 'POST', headers: this.#headers(), redirect: 'error', cache: 'no-store',
       signal: AbortSignal.timeout(30000),
       body: JSON.stringify({ jsonrpc: '2.0', id, method, params })
@@ -49,6 +61,16 @@ export class Gateway {
     return tools.map(tool => tool.name)
   }
 
+  async propose(prompt) {
+    if (!this.#sid || this.#csrf === undefined) throw new Error('session')
+    const response = await fetch(this.#url.replace(/mcp$/, 'plan'), {
+      method: 'POST', headers: this.#headers(), redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(190000), body: JSON.stringify({prompt})
+    })
+    if (!response.ok) throw new Error('model')
+    return response.json()
+  }
+
   call(plan, approval) {
     const params = { name: plan.name, arguments: plan.args }
     if (approval) params._meta = { sentinelApprovalId: approval }
@@ -56,10 +78,10 @@ export class Gateway {
   }
 
   close() {
-    if (this.#sid) fetch('/mcp', {
+    if (this.#sid) fetch(this.#url, {
       method: 'DELETE', headers: this.#headers(), redirect: 'error', keepalive: true
     }).catch(() => {})
-    this.#key = this.#sid = null
+    this.#csrf = this.#key = this.#sid = null
   }
 }
 

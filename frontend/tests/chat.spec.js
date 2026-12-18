@@ -80,3 +80,83 @@ test('local chat through MCP, policy denial and separate human review', async ({
   await reviewer.close()
   await chat.close()
 })
+
+test('dashboard chat delegates only owned agents and preserves the session on minimize', async ({page}) => {
+  await login(page, 'demo-admin')
+  const requests = []
+  page.on('request', request => {
+    if (request.url().includes('/chat/') && request.url().endsWith('/mcp')) {
+      requests.push(request.headers().authorization !== undefined)
+    }
+  })
+  const frame = page.frameLocator('iframe[src*="dashboard=1"]')
+  await page.getByTestId('chat-menu').click()
+  await expect(frame.locator('#key')).toBeHidden()
+  await expect(frame.locator('#agent')).toBeEnabled()
+  await expect(frame.locator('#agent option')).toHaveCount(3)
+  await frame.locator('#agent').selectOption({label:'Inventory Agent'})
+  const id = await frame.locator('#agent').inputValue()
+  await frame.locator('#connect button').click()
+  await expect(frame.locator('#tools')).toContainText('read_record')
+  await frame.locator('#suggestions button').first().click()
+  await frame.locator('#composer button').click()
+  await expect(frame.locator('article')).toHaveAttribute('data-state','allowed')
+  await page.getByTestId('minimize-chat').click()
+  await expect(page.locator('.chat-panel')).toBeHidden()
+  await page.setViewportSize({width:390,height:820})
+  await page.getByTestId('chat-bubble').click()
+  await expect(frame.locator('pre')).toBeVisible()
+  await frame.locator('#suggestions button').nth(1).click()
+  await frame.locator('#composer button').click()
+  await expect(frame.locator('article').last()).toHaveAttribute('data-state','denied')
+  expect(requests.length).toBeGreaterThanOrEqual(5)
+  expect(requests.every(hasBearer => !hasBearer)).toBeTruthy()
+  const endpoint = '/api/v1/chat/' + id + '/mcp'
+  const origin = new URL(page.url()).origin
+  const data = {jsonrpc:'2.0',id:1,method:'tools/list',params:{}}
+  const missingCsrf = await page.request.post(endpoint,{headers:{Origin:origin},data})
+  expect(missingCsrf.status()).toBe(403)
+})
+
+test('approvers cannot open or invoke dashboard chat', async ({page}) => {
+  await login(page,'demo-approver')
+  await expect(page.getByTestId('chat-menu')).toHaveCount(0)
+  await expect(page.getByTestId('chat-bubble')).toHaveCount(0)
+  expect((await page.request.get('/api/v1/chat/agents')).status()).toBe(403)
+  const cookie = (await page.context().cookies()).find(c => c.name === 'sentinel_csrf')
+  const response = await page.request.post('/api/v1/chat/1/mcp',{
+    headers:{Origin:new URL(page.url()).origin,'X-CSRF-Token':cookie.value},
+    data:{jsonrpc:'2.0',id:1,method:'tools/list'}
+  })
+  expect(response.status()).toBe(403)
+})
+
+test('Qwen mode previews an untrusted proposal before the live gateway decides', async ({page}) => {
+  await login(page, 'demo-admin')
+  const frame = page.frameLocator('iframe[src*="dashboard=1"]')
+  await page.getByTestId('chat-bubble').click()
+  await expect(frame.locator('#agent')).toBeEnabled()
+  await frame.locator('#agent').selectOption({label:'Inventory Agent'})
+  await frame.locator('#model').selectOption('ollama')
+  await frame.locator('#connect button').click()
+  await expect(frame.locator('#tools')).toContainText('read_record')
+  const tool = (await frame.locator('#tools code').allTextContents()).find(x => x.endsWith('.read_record'))
+  let requested = 0
+  await page.route('**/api/v1/chat/*/plan', async route => {
+    expect(route.request().postDataJSON()).toEqual({prompt:'Read record F003'})
+    await route.fulfill({json:{text:'',plan:{name:tool,args:{record_id:'F003'}}}})
+  })
+  page.on('request', request => {
+    if (request.url().endsWith('/mcp') && request.method() === 'POST' &&
+        request.postDataJSON()?.method === 'tools/call') requested++
+  })
+  await frame.locator('#prompt').fill('Read record F003')
+  await frame.locator('#composer button').click()
+  await expect(frame.locator('article')).toHaveAttribute('data-state','proposed')
+  await expect(frame.locator('article pre')).toContainText('F003')
+  expect(requested).toBe(0)
+  await frame.locator('article button').click()
+  await expect(frame.locator('article')).toHaveAttribute('data-state','denied')
+  expect(requested).toBe(1)
+  await expect(frame.locator('article pre')).toHaveCount(0)
+})
