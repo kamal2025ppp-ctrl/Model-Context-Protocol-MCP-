@@ -99,6 +99,8 @@ def create_app(
     app.state.mcp_sessions = SessionRegistry()
     app.state.admission_limit = AdmissionLimit()
     app.state.rate_guard = RateGuard()
+    app.state.ollama_enabled = demo_mode and os.environ.get("MCP_SENTINEL_OLLAMA") == "1"
+    app.state.ollama_lock = asyncio.Lock()
     app.state.opa = OpaEngine()
     app.state.origin = origin
     app.state.codespace_demo = codespace_demo
