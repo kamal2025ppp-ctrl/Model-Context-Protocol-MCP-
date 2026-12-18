@@ -1,0 +1,108 @@
+const protocol = '2025-11-25'
+
+export class Gateway {
+  #key
+  #sid
+  #sequence = 0
+
+  constructor(key) {
+    this.#key = key
+  }
+
+  #headers() {
+    const headers = {
+      Authorization: 'Bearer ' + this.#key,
+      Accept: 'application/json, text/event-stream',
+      'Content-Type': 'application/json'
+    }
+    if (this.#sid) {
+      headers['Mcp-Session-Id'] = this.#sid
+      headers['MCP-Protocol-Version'] = protocol
+    }
+    return headers
+  }
+
+  async #rpc(method, params, notification = false) {
+    const id = notification ? undefined : ++this.#sequence
+    const response = await fetch('/mcp', {
+      method: 'POST', headers: this.#headers(), redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(30000),
+      body: JSON.stringify({ jsonrpc: '2.0', id, method, params })
+    })
+    if (!response.ok) throw new Error('gateway')
+    if (notification) return
+    const data = await response.json()
+    if (data.id !== id || data.jsonrpc !== '2.0' || !data.result || data.error) throw new Error('rpc')
+    if (method === 'initialize') {
+      this.#sid = response.headers.get('mcp-session-id')
+      if (!this.#sid || data.result.protocolVersion !== protocol) throw new Error('session')
+    }
+    return data.result
+  }
+
+  async open() {
+    await this.#rpc('initialize', {
+      protocolVersion: protocol, capabilities: {}, clientInfo: { name: 'sentinel-chat', version: '1.0' }
+    })
+    await this.#rpc('notifications/initialized', {}, true)
+    const { tools } = await this.#rpc('tools/list', {})
+    return tools.map(tool => tool.name)
+  }
+
+  call(plan, approval) {
+    const params = { name: plan.name, arguments: plan.args }
+    if (approval) params._meta = { sentinelApprovalId: approval }
+    return this.#rpc('tools/call', params)
+  }
+
+  close() {
+    if (this.#sid) fetch('/mcp', {
+      method: 'DELETE', headers: this.#headers(), redirect: 'error', keepalive: true
+    }).catch(() => {})
+    this.#key = this.#sid = null
+  }
+}
+
+// The local planner accepts one explicit instruction. Tool output is never an instruction.
+export function planFor(input, tools) {
+  const read = /^(?:اقرأ|اقرا|اعرض|read|show)\s+(?:(?:السجل|record)\s+)?(F\d{3})$/i.exec(input)
+  const update = /^(?:عدّل|عدل|حدّث|حدث|update)\s+(?:(?:السجل|record)\s+)?(F\d{3})\s+(?:إلى|الى|to)\s+(.{1,80})$/i.exec(input)
+  const status = /^(?:حالة المختبر|lab status)$/i.test(input)
+  if (!read && !update && !status) return null
+  const tool = status ? 'get_status' : read ? 'read_record' : 'update_record'
+  const matches = tools.filter(name => name.endsWith('.' + tool))
+  if (matches.length !== 1) return null
+  const args = status ? { resource: 'LAB' } : { record_id: (read || update)[1].toUpperCase() }
+  if (update) args.value = update[2]
+  return { name: matches[0], args }
+}
+
+export function interpret(result) {
+  const meta = result?._meta
+  const id = meta?.sentinelCallId
+  if (!(Number.isSafeInteger(id) || (typeof id === 'string' && id.length && id.length <= 128))) {
+    return { state: 'unknown' }
+  }
+  const reason = result.content?.[0]?.text
+  switch (meta.sentinelDecision) {
+    case 'DENY':
+      return { id, state: reason === 'APPROVAL_PENDING' ? 'pending' :
+        reason === 'APPROVAL_REJECTED' ? 'rejected' : 'denied' }
+    case 'REQUIRE_APPROVAL': {
+      const approval = meta.sentinelApprovalId
+      return typeof approval === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(approval)
+        ? { id, state: 'waiting', approval } : { id, state: 'unknown' }
+    }
+    case 'ALLOW': {
+      if (meta.sentinelResponseStatus === 'BLOCKED') return { id, state: 'blocked' }
+      if (meta.sentinelExecutionStatus === 'FAILED') return { id, state: 'failed' }
+      if (meta.sentinelExecutionStatus !== 'SUCCEEDED' || meta.sentinelResponseStatus !== 'RELEASED'
+          || result.isError !== false) break
+      const output = result.structuredContent != null ? JSON.stringify(result.structuredContent, null, 2)
+        : result.content?.every(c => c.type === 'text' && typeof c.text === 'string')
+          ? result.content.map(c => c.text).join('\n') : undefined
+      if (typeof output === 'string') return { id, state: 'allowed', output }
+    }
+  }
+  return { id, state: 'unknown' }
+}

@@ -23,6 +23,8 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from test_policy_engine import add_security, operation, policy
 
+from ai_agent.engine import Agent
+from ai_agent.providers import HttpProvider
 from app.main import create_app
 from app.policy_engine.opa import OpaEngine
 from app.services import agents
@@ -383,6 +385,105 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                     assert blocked["content"][0]["text"] == reason
                     assert "structuredContent" not in blocked
                     assert marker not in json.dumps(blocked)
+
+                # Offline provider HTTP contract, real SDK client, gateway, OPA and stdio.
+                # No external service or real API credential is used in CI.
+                async def agent_task(name, arguments, task):
+                    requests = []
+
+                    def provider_response(request):
+                        body = json.loads(request.content)
+                        assert token not in request.content.decode()
+                        assert request.url.host == "api.openai.com"
+                        requests.append(body)
+                        if len(requests) == 1:
+                            public_name = tools[name]["public_name"]
+                            matches = [
+                                item["function"]["name"]
+                                for item in body["tools"]
+                                if item["function"]["description"].startswith(public_name + ": ")
+                            ]
+                            assert len(matches) == 1
+                            message = {
+                                "role": "assistant",
+                                "content": None,
+                                "tool_calls": [
+                                    {
+                                        "type": "function",
+                                        "id": "call_fixture",
+                                        "function": {
+                                            "name": matches[0],
+                                            "arguments": json.dumps(arguments),
+                                        },
+                                    }
+                                ],
+                            }
+                            finish = "tool_calls"
+                        else:
+                            assert body["messages"][-1]["role"] == "tool"
+                            assert "structuredContent" in body["messages"][-1]["content"]
+                            message = {"role": "assistant", "content": "Synthetic model answer"}
+                            finish = "stop"
+                        return httpx.Response(
+                            200, json={"choices": [{"message": message, "finish_reason": finish}]}
+                        )
+
+                    provider = HttpProvider(
+                        "openai",
+                        "offline-tool-model",
+                        "synthetic-provider-key",
+                        protected=(token,),
+                        transport=httpx.MockTransport(provider_response),
+                    )
+                    agent = Agent(mcp, provider, protected=(token, "synthetic-provider-key"))
+                    outcome = await agent.run(task)
+                    return agent, outcome, requests
+
+                _, outcome, requests = await agent_task(
+                    "read_record", {"record_id": "F001"}, "Read synthetic record."
+                )
+                assert outcome.status == "ANSWER"
+                assert outcome.completed_calls == 1
+                assert len(requests) == 2
+                _, outcome, requests = await agent_task(
+                    "read_record", {"record_id": "F003"}, "Read unauthorized synthetic record."
+                )
+                assert outcome.status == "DENIED"
+                assert len(requests) == 1
+                assert (
+                    auth_db.execute(
+                        "SELECT execution_status FROM tool_calls WHERE id=?", (outcome.call_id,)
+                    ).fetchone()[0]
+                    == "NOT_SENT"
+                )
+                _, outcome, requests = await agent_task(
+                    "read_record", {"record_id": "T001"}, "Read blocked synthetic record."
+                )
+                assert outcome.status == "RESPONSE_BLOCKED"
+                assert len(requests) == 1
+                agent_args = {"record_id": "F001", "value": "Agent approved change"}
+                agent, outcome, requests = await agent_task(
+                    "update_record", agent_args, "Update synthetic record."
+                )
+                assert outcome.status == "REQUIRE_APPROVAL"
+                assert len(requests) == 1
+                assert (await call("read_record", {"record_id": "F001"}))[
+                    "structuredContent"
+                ] == args
+                response = client.post(
+                    f"{PREFIX}/approvals/{outcome.approval_id}/approve",
+                    headers=reviewer,
+                    json={"note": "Reviewed agent request"},
+                )
+                assert response.status_code == 200, response.text
+                answer = await agent.resume()
+                assert answer.status == "ANSWER"
+                assert answer.completed_calls == 1
+                assert len(requests) == 2
+                assert (await call("read_record", {"record_id": "F001"}))[
+                    "structuredContent"
+                ] == agent_args
+                assert (await agent.resume()).status == "NO_PENDING_REQUEST"
 
                 # Disable the active policy through the real authorized management API.
                 security = login(client, origin, "security")
