@@ -130,3 +130,33 @@ test('approvers cannot open or invoke dashboard chat', async ({page}) => {
   })
   expect(response.status()).toBe(403)
 })
+
+test('Qwen mode previews an untrusted proposal before the live gateway decides', async ({page}) => {
+  await login(page, 'demo-admin')
+  const frame = page.frameLocator('iframe[src*="dashboard=1"]')
+  await page.getByTestId('chat-bubble').click()
+  await expect(frame.locator('#agent')).toBeEnabled()
+  await frame.locator('#agent').selectOption({label:'Inventory Agent'})
+  await frame.locator('#model').selectOption('ollama')
+  await frame.locator('#connect button').click()
+  await expect(frame.locator('#tools')).toContainText('read_record')
+  const tool = (await frame.locator('#tools code').allTextContents()).find(x => x.endsWith('.read_record'))
+  let requested = 0
+  await page.route('**/api/v1/chat/*/plan', async route => {
+    expect(route.request().postDataJSON()).toEqual({prompt:'Read record F003'})
+    await route.fulfill({json:{text:'',plan:{name:tool,args:{record_id:'F003'}}}})
+  })
+  page.on('request', request => {
+    if (request.url().endsWith('/mcp') && request.method() === 'POST' &&
+        request.postDataJSON()?.method === 'tools/call') requested++
+  })
+  await frame.locator('#prompt').fill('Read record F003')
+  await frame.locator('#composer button').click()
+  await expect(frame.locator('article')).toHaveAttribute('data-state','proposed')
+  await expect(frame.locator('article pre')).toContainText('F003')
+  expect(requested).toBe(0)
+  await frame.locator('article button').click()
+  await expect(frame.locator('article')).toHaveAttribute('data-state','denied')
+  expect(requested).toBe(1)
+  await expect(frame.locator('article pre')).toHaveCount(0)
+})

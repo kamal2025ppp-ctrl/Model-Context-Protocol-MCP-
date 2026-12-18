@@ -61,6 +61,16 @@ export class Gateway {
     return tools.map(tool => tool.name)
   }
 
+  async propose(prompt) {
+    if (!this.#sid || this.#csrf === undefined) throw new Error('session')
+    const response = await fetch(this.#url.replace(/mcp$/, 'plan'), {
+      method: 'POST', headers: this.#headers(), redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(190000), body: JSON.stringify({prompt})
+    })
+    if (!response.ok) throw new Error('model')
+    return response.json()
+  }
+
   call(plan, approval) {
     const params = { name: plan.name, arguments: plan.args }
     if (approval) params._meta = { sentinelApprovalId: approval }

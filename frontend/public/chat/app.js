@@ -2,6 +2,15 @@ import { Gateway, interpret, planFor } from './gateway.js'
 
 const copy = {
   mode: ['محاكاة محلية · بوابة فعلية', 'Local simulation · Live gateway'],
+  modelLabel: ['وضع المحادثة', 'Chat mode'],
+  simulation: ['محاكاة تجريبية', 'Simulation'],
+  ollamaMode: ['Qwen3 4B · نموذج محلي', 'Qwen3 4B · Local model'],
+  modelHint: ['اكتب طلبك بالعربية أو الإنجليزية. يختار النموذج أداة واحدة ويعرضها للمراجعة قبل التنفيذ.', 'Write a request in Arabic or English. Review the proposed tool before execution.'],
+  planning: ['جارٍ استدعاء النموذج المحلي…', 'Waiting for the local model…'],
+  proposed: ['اقتراح النموذج. راجع الأداة ومعاملاتها.', 'Model proposal. Review the tool and arguments.'],
+  dispatch: ['إرسال إلى البوابة', 'Send to gateway'],
+  answer: ['رد النموذج المحلي', 'Local model response'],
+  modelFailed: ['تعذر الحصول على رد من Ollama. تحقق من تشغيله محليًا وتنزيل qwen3:4b وتفعيل وضع Ollama في الخادم.', 'Ollama did not respond successfully. Check the local service, qwen3:4b and server opt-in.'],
   dashboard: ['لوحة التحكم ↗', 'Dashboard ↗'], exit: ['قطع الاتصال', 'Disconnect'],
   title: ['محادثة الأدوات', 'Tool chat'],
   intro: ['استخدم رمز وكيل MCP من صفحة العملاء في لوحة التحكم. لا تحتاج إلى اشتراك أو مفتاح نموذج.', 'Use an MCP agent credential from the dashboard’s Clients page. No model key or subscription required.'],
@@ -32,7 +41,7 @@ const copy = {
 }
 
 const $ = id => document.getElementById(id)
-let lang = 0, gateway, tools = [], threads = [], current, counter = 0, busy = false
+let lang = 0, modelMode = false, gateway, tools = [], threads = [], current, counter = 0, busy = false
 const embedded = window.parent !== window && new URLSearchParams(location.search).has('dashboard')
 if (embedded) {
   lang = localStorage.getItem('sentinel-language') === 'en' ? 1 : 0
@@ -51,6 +60,7 @@ if (embedded) {
   $('key').disabled = $('key').hidden = true
   document.querySelector('label[for=key]').htmlFor = 'agent'
   $('agent').hidden = false
+  $('model-choice').hidden = false
   window.addEventListener('keydown', event => {
     if (event.key === 'Escape') parent.postMessage('sentinel:minimize', location.origin)
   })
@@ -102,14 +112,20 @@ function render() {
   $('start').hidden = !!current
   $('room').hidden = $('exit').hidden = !current
   $('connect').querySelector('button').disabled = busy
+  $('model').disabled = busy
+  if (modelMode) {
+    document.querySelector('[data-i=mode]').textContent = t('ollamaMode')
+    document.querySelector('[data-i=hint]').textContent = t('modelHint')
+  }
   if (!current) return
   for (const id of ['exit', 'create', 'remove', 'prompt']) $(id).disabled = busy
   $('composer').querySelector('button').disabled = busy
+  $('prompt').maxLength = modelMode ? 1000 : 180
   $('prompt').placeholder = t('placeholder')
   $('prompt').setAttribute('aria-label', t('placeholder'))
   $('prompt').value = current.draft
   $('welcome').hidden = !!current.turns.length
-  $('notice').textContent = busy ? t('running') : t('privacy')
+  $('notice').textContent = busy ? t(current.turns.at(-1)?.state === 'planning' ? 'planning' : 'running') : t('privacy')
   for (const id of ['history', 'tools', 'suggestions', 'messages']) $(id).replaceChildren()
   for (const thread of threads) {
     const title = thread.turns[0]?.input || t('chat') + ' ' + thread.number
@@ -133,6 +149,10 @@ function render() {
     if (turn.plan) add(article, 'code', turn.plan.name + (turn.id != null ? '  /  #' + turn.id : '')).dir = 'ltr'
     add(article, 'b', t(turn.state))
     if (turn.output != null) add(article, 'pre', turn.output).dir = 'auto'
+    if (turn.state === 'proposed') {
+      add(article, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'auto'
+      add(article, 'button', t('dispatch'), () => execute(turn.input, turn.plan, undefined, turn))
+    }
     if (turn.approval) {
       add(article, 'code', turn.approval).className = 'approval'
       if (!turn.used) add(article, 'button', t('resume'), () => {
@@ -145,10 +165,11 @@ function render() {
   $('scroll').scrollTop = $('scroll').scrollHeight
 }
 
-async function execute(input, plan, approval) {
+async function execute(input, plan, approval, existing) {
   if (busy) return
-  const turn = { input, plan, state: plan ? 'running' : 'unsupported' }
-  current.turns.push(turn)
+  const turn = existing || { input, plan }
+  turn.state = plan ? 'running' : 'unsupported'
+  if (!existing) current.turns.push(turn)
   busy = !!plan
   render()
   if (plan) {
@@ -165,11 +186,37 @@ async function execute(input, plan, approval) {
   $('prompt').focus()
 }
 
+async function askModel(input) {
+  const turn = {input, state: 'planning'}
+  current.turns.push(turn)
+  busy = true
+  render()
+  try {
+    const reply = await gateway.propose(input)
+    if (reply.plan) {
+      if (!tools.includes(reply.plan.name) || !reply.plan.args ||
+          typeof reply.plan.args !== 'object' || Array.isArray(reply.plan.args)) throw new Error('plan')
+      turn.plan = reply.plan
+      turn.state = 'proposed'
+    } else {
+      if (typeof reply.text !== 'string') throw new Error('reply')
+      turn.output = reply.text
+      turn.state = 'answer'
+    }
+  } catch {
+    turn.state = 'modelFailed'
+  }
+  busy = false
+  render()
+  $('prompt').focus()
+}
+
 $('connect').onsubmit = async event => {
   event.preventDefault()
   if (busy) return
   busy = true
   $('error').textContent = ''
+  modelMode = embedded && $('model').value === 'ollama'
   gateway = embedded ? new Gateway(null, Number($('agent').value)) : new Gateway($('key').value.trim())
   $('key').value = ''
   render()
@@ -200,7 +247,8 @@ $('composer').onsubmit = event => {
   const input = current.draft.trim()
   if (busy || !input) return
   current.draft = ''
-  execute(input, planFor(input, tools))
+  if (modelMode) askModel(input)
+  else execute(input, planFor(input, tools))
 }
 $('exit').onclick = () => {
   if (embedded && threads.some(thread => thread.turns.length) && !confirm(t('switch'))) return
