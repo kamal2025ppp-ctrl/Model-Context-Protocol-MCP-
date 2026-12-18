@@ -38,7 +38,9 @@ class HttpProvider:
             raise AgentError("UNSUPPORTED_PROVIDER")
         if not model or len(model) > 128 or not api_key:
             raise AgentError("MODEL_OR_KEY_REQUIRED")
-        if not all(char.isascii() and char.isprintable() and not char.isspace() for char in api_key):
+        if not all(
+            char.isascii() and char.isprintable() and not char.isspace() for char in api_key
+        ):
             raise AgentError("INVALID_API_KEY")
         self.kind = kind
         self.model = model
@@ -99,7 +101,12 @@ class HttpProvider:
             if item.reply.text:
                 content.append({"type": "text", "text": item.reply.text})
             content.append(
-                {"type": "tool_use", "id": call.id, "name": call.alias, "input": decode(call.arguments)}
+                {
+                    "type": "tool_use",
+                    "id": call.id,
+                    "name": call.alias,
+                    "input": decode(call.arguments),
+                }
             )
             messages.extend(
                 [
@@ -116,7 +123,11 @@ class HttpProvider:
         if tools:
             payload.update(
                 tools=[
-                    {"name": tool.alias, "description": tool.description, "input_schema": tool.schema}
+                    {
+                        "name": tool.alias,
+                        "description": tool.description,
+                        "input_schema": tool.schema,
+                    }
                     for tool in tools
                 ],
                 tool_choice={"type": "auto", "disable_parallel_tool_use": True},
@@ -195,7 +206,10 @@ class HttpProvider:
                     timeout=30, trust_env=False, follow_redirects=False, transport=self._transport
                 ) as client:
                     async with client.stream(
-                        "POST", url, content=raw, headers={**headers, "Content-Type": "application/json"}
+                        "POST",
+                        url,
+                        content=raw,
+                        headers={**headers, "Content-Type": "application/json"},
                     ) as response:
                         if response.status_code != 200:
                             raise AgentError(f"PROVIDER_HTTP_{response.status_code}")

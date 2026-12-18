@@ -37,7 +37,8 @@ async def console(args, token, key):
             encoded = json.dumps(asdict(result), ensure_ascii=False, indent=2)
             print(
                 "".join(
-                    char if char == "\n" or category(char) not in {"Cc", "Cf"}
+                    char
+                    if char == "\n" or category(char) not in {"Cc", "Cf"}
                     else f"\\u{ord(char):04x}"
                     for char in encoded
                 )
@@ -47,13 +48,17 @@ async def console(args, token, key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--provider", required=True, choices=["openai", "anthropic"])
-    parser.add_argument("--model", required=True, help="Tool-capable model ID from your API account")
+    parser.add_argument(
+        "--model", required=True, help="Tool-capable model ID from your API account"
+    )
     parser.add_argument("--endpoint", default=DEFAULT_ENDPOINT)
     args = parser.parse_args()
     try:
         args.endpoint = validate_endpoint(args.endpoint)
         print("Synthetic laboratory only. The selected external API receives your task,")
-        print("authorized tool descriptions/schemas and released tool results. API charges may apply.")
+        print(
+            "authorized tool descriptions/schemas and released tool results. API charges may apply."
+        )
         print("Do not enter confidential or real personal data. Each task has separate context.")
         if input("Continue with this data transfer? Type yes: ").strip() != "yes":
             return 0

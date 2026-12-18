@@ -72,7 +72,9 @@ class TestAgent(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer.call_ids, ("1",))
         self.assertEqual(gate.calls, [("server.read_record", {"record_id": "F001"}, None)])
         evidence = json.loads(model.requests[1][2][0].result)
-        self.assertEqual(evidence, {"structuredContent": {"record_id": "F001", "value": "synthetic"}})
+        self.assertEqual(
+            evidence, {"structuredContent": {"record_id": "F001", "value": "synthetic"}}
+        )
         self.assertNotIn("_meta", model.requests[1][2][0].result)
 
     async def test_denied_blocked_and_uncertain_stop_without_followup(self):
@@ -130,7 +132,9 @@ class TestAgent(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(empty_model.requests)
 
     async def test_duplicate_and_call_budget(self):
-        model = Model(proposal({"x": {"a": 1, "b": 2}}), proposal({"x": {"b": 2, "a": 1}}, identifier="call2"))
+        model = Model(
+            proposal({"x": {"a": 1, "b": 2}}), proposal({"x": {"b": 2, "a": 1}}, identifier="call2")
+        )
         gate = Gateway(result())
         self.assertEqual((await Agent(gate, model).run("repeat")).status, "REPEATED_TOOL_CALL")
         self.assertEqual(len(gate.calls), 1)
@@ -166,18 +170,34 @@ class TestAgent(unittest.IsolatedAsyncioTestCase):
 
 
 def openai_reply():
-    return {"choices": [{"finish_reason": "tool_calls", "message": {
-        "role": "assistant", "content": None, "tool_calls": [{
-            "type": "function", "id": "call1",
-            "function": {"name": "tool_1", "arguments": '{"record_id":"F001"}'},
-        }],
-    }}]}
+    return {
+        "choices": [
+            {
+                "finish_reason": "tool_calls",
+                "message": {
+                    "role": "assistant",
+                    "content": None,
+                    "tool_calls": [
+                        {
+                            "type": "function",
+                            "id": "call1",
+                            "function": {"name": "tool_1", "arguments": '{"record_id":"F001"}'},
+                        }
+                    ],
+                },
+            }
+        ]
+    }
 
 
 def anthropic_reply():
-    return {"role": "assistant", "stop_reason": "tool_use", "content": [
-        {"type": "tool_use", "id": "call1", "name": "tool_1", "input": {"record_id": "F001"}},
-    ]}
+    return {
+        "role": "assistant",
+        "stop_reason": "tool_use",
+        "content": [
+            {"type": "tool_use", "id": "call1", "name": "tool_1", "input": {"record_id": "F001"}},
+        ],
+    }
 
 
 class TestProviders(unittest.IsolatedAsyncioTestCase):
@@ -203,27 +223,48 @@ class TestProviders(unittest.IsolatedAsyncioTestCase):
                     if len(requests) == 1:
                         return httpx.Response(200, json=reply)
                     final = (
-                        {"choices": [{"finish_reason": "stop", "message": {"role": "assistant", "content": "ok"}}]}
-                        if kind == "openai" else
-                        {"role": "assistant", "stop_reason": "end_turn", "content": [{"type": "text", "text": "ok"}]}
+                        {
+                            "choices": [
+                                {
+                                    "finish_reason": "stop",
+                                    "message": {"role": "assistant", "content": "ok"},
+                                }
+                            ]
+                        }
+                        if kind == "openai"
+                        else {
+                            "role": "assistant",
+                            "stop_reason": "end_turn",
+                            "content": [{"type": "text", "text": "ok"}],
+                        }
                     )
                     return httpx.Response(200, json=final)
 
                 provider = HttpProvider(
-                    kind, "test-model", KEY, protected=(CREDENTIAL,), transport=httpx.MockTransport(handle)
+                    kind,
+                    "test-model",
+                    KEY,
+                    protected=(CREDENTIAL,),
+                    transport=httpx.MockTransport(handle),
                 )
                 tools = (Tool("tool_1", "test", "synthetic tool", SCHEMA),)
                 received = await provider.complete("read", tools, ())
                 self.assertEqual(json.loads(received.call.arguments), {"record_id": "F001"})
-                final = await provider.complete("read", tools, (Exchange(received, '{"value":"ok"}'),))
+                final = await provider.complete(
+                    "read", tools, (Exchange(received, '{"value":"ok"}'),)
+                )
                 self.assertEqual(final.text, "ok")
                 if kind == "openai":
                     self.assertFalse(requests[0]["parallel_tool_calls"])
                     self.assertEqual(requests[1]["messages"][-1]["role"], "tool")
                     self.assertEqual(requests[1]["messages"][-1]["tool_call_id"], "call1")
                 else:
-                    self.assertEqual(requests[1]["messages"][-1]["content"][0]["type"], "tool_result")
-                    self.assertEqual(requests[1]["messages"][-1]["content"][0]["tool_use_id"], "call1")
+                    self.assertEqual(
+                        requests[1]["messages"][-1]["content"][0]["type"], "tool_result"
+                    )
+                    self.assertEqual(
+                        requests[1]["messages"][-1]["content"][0]["tool_use_id"], "call1"
+                    )
 
     async def test_invalid_and_parallel_responses_rejected(self):
         multi = openai_reply()
@@ -234,8 +275,12 @@ class TestProviders(unittest.IsolatedAsyncioTestCase):
         invalid["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"] = '{"x":1,"x":2}'
         for kind, reply in (("openai", multi), ("anthropic", truncated), ("openai", invalid)):
             provider = HttpProvider(
-                kind, "test-model", KEY,
-                transport=httpx.MockTransport(lambda _request, reply=reply: httpx.Response(200, json=reply)),
+                kind,
+                "test-model",
+                KEY,
+                transport=httpx.MockTransport(
+                    lambda _request, reply=reply: httpx.Response(200, json=reply)
+                ),
             )
             with self.assertRaises(AgentError):
                 await provider.complete("read", (), ())
@@ -245,7 +290,11 @@ class TestProviders(unittest.IsolatedAsyncioTestCase):
             self.fail("Network must not be called")
 
         provider = HttpProvider(
-            "openai", "test-model", KEY, protected=(CREDENTIAL,), transport=httpx.MockTransport(forbidden)
+            "openai",
+            "test-model",
+            KEY,
+            protected=(CREDENTIAL,),
+            transport=httpx.MockTransport(forbidden),
         )
         with self.assertRaisesRegex(AgentError, "PROTECTED_DATA"):
             await provider.complete(CREDENTIAL, (), ())
@@ -257,7 +306,9 @@ class TestProviders(unittest.IsolatedAsyncioTestCase):
             requests.append(request)
             return httpx.Response(307, headers={"location": "https://example.org"})
 
-        provider = HttpProvider("openai", "test-model", KEY, transport=httpx.MockTransport(redirect))
+        provider = HttpProvider(
+            "openai", "test-model", KEY, transport=httpx.MockTransport(redirect)
+        )
         with self.assertRaisesRegex(AgentError, "PROVIDER_HTTP_307"):
             await provider.complete("read", (), ())
         self.assertEqual(len(requests), 1)

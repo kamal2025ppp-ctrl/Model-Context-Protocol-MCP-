@@ -92,9 +92,7 @@ def released(result):
         return encode({"structuredContent": supplied}, 262144)
     content = result.get("content")
     if not isinstance(content, list) or not all(
-        isinstance(item, dict)
-        and item.get("type") == "text"
-        and isinstance(item.get("text"), str)
+        isinstance(item, dict) and item.get("type") == "text" and isinstance(item.get("text"), str)
         for item in content
     ):
         raise AgentError("INVALID_GATEWAY_RESULT")
@@ -139,8 +137,11 @@ class Agent:
 
     def _finish(self, status, text="", call_id=""):
         result = Outcome(
-            status, text, call_id or (self._call_ids[-1] if self._call_ids else ""),
-            completed_calls=self._completed, call_ids=tuple(self._call_ids),
+            status,
+            text,
+            call_id or (self._call_ids[-1] if self._call_ids else ""),
+            completed_calls=self._completed,
+            call_ids=tuple(self._call_ids),
         )
         self._reset()
         return result
@@ -159,8 +160,10 @@ class Agent:
                 self._prompt = prompt
                 self._tools = catalog(await self._gateway.list_tools())
                 guard(
-                    [{"name": t.name, "description": t.description, "schema": t.schema}
-                     for t in self._tools],
+                    [
+                        {"name": t.name, "description": t.description, "schema": t.schema}
+                        for t in self._tools
+                    ],
                     self._protected,
                 )
                 if not self._tools:
@@ -174,7 +177,9 @@ class Agent:
     async def cancel(self):
         async with self._lock:
             # Local cancellation does not claim to revoke the server-side approval.
-            return self._finish("CANCELLED", "Local task discarded; review the dashboard if needed.")
+            return self._finish(
+                "CANCELLED", "Local task discarded; review the dashboard if needed."
+            )
 
     async def resume(self):
         """Only the human-facing application calls this; the model cannot."""

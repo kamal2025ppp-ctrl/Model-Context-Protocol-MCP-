@@ -18,7 +18,9 @@ class AgentError(Exception):
 
 def encode(value, limit=MAX_JSON):
     try:
-        result = json.dumps(value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":"))
+        result = json.dumps(
+            value, ensure_ascii=False, allow_nan=False, sort_keys=True, separators=(",", ":")
+        )
         if len(result.encode("utf-8")) > limit:
             raise AgentError("DATA_LIMIT")
         return result
@@ -110,6 +112,4 @@ class Provider(Protocol):
 class Gateway(Protocol):
     async def list_tools(self) -> list[dict]: ...
 
-    async def call(
-        self, name: str, arguments: dict, approval_id: str | None = None
-    ) -> dict: ...
+    async def call(self, name: str, arguments: dict, approval_id: str | None = None) -> dict: ...

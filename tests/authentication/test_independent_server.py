@@ -450,9 +450,12 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                 )
                 assert outcome.status == "DENIED"
                 assert len(requests) == 1
-                assert auth_db.execute(
-                    "SELECT execution_status FROM tool_calls WHERE id=?", (outcome.call_id,)
-                ).fetchone()[0] == "NOT_SENT"
+                assert (
+                    auth_db.execute(
+                        "SELECT execution_status FROM tool_calls WHERE id=?", (outcome.call_id,)
+                    ).fetchone()[0]
+                    == "NOT_SENT"
+                )
                 _, outcome, requests = await agent_task(
                     "read_record", {"record_id": "T001"}, "Read blocked synthetic record."
                 )
@@ -464,7 +467,9 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                 )
                 assert outcome.status == "REQUIRE_APPROVAL"
                 assert len(requests) == 1
-                assert (await call("read_record", {"record_id": "F001"}))["structuredContent"] == args
+                assert (await call("read_record", {"record_id": "F001"}))[
+                    "structuredContent"
+                ] == args
                 response = client.post(
                     f"{PREFIX}/approvals/{outcome.approval_id}/approve",
                     headers=reviewer,
@@ -494,4 +499,3 @@ def test_independent_server(auth_path, auth_db, tmp_path):
         assert denied.fetchone()[0] >= 7
         logged = auth_db.execute("SELECT count(*) FROM audit_logs WHERE call_id IS NOT NULL")
         assert logged.fetchone()[0] >= 5
-
