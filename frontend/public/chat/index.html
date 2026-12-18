@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>MCP Sentinel · Chat</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+ <strong dir="ltr"><svg viewBox="0 0 32 36" width="27" aria-hidden="true"><path d="M16 2 30 7v10Q29 27 16 34 3 27 2 17V7Z M9 13l7 4 7-4 M16 17v9" stroke="currentColor" stroke-width="2.5" fill="none"/></svg>MCP Sentinel</strong>
+ <span data-i="mode"></span>
+ <a href="/ui/" target="_blank" rel="noopener" data-i="dashboard"></a>
+ <button id="language"></button><button id="exit" hidden data-i="exit"></button>
+</header>
+<main id="start">
+ <form id="connect" autocomplete="off">
+  <small dir="ltr">SENTINEL / MCP CHAT</small>
+  <h1 data-i="title"></h1><p data-i="intro"></p>
+  <label for="key" data-i="key"></label>
+  <input id="key" type="password" dir="ltr" required maxlength="512" autocomplete="off" spellcheck="false">
+  <button class="primary" data-i="connect"></button>
+  <p id="error" role="alert"></p>
+  <footer data-i="privacy"></footer>
+ </form>
+</main>
+<main id="room" hidden>
+ <aside>
+  <button id="create" data-i="create"></button>
+  <small data-i="history"></small><nav id="history"></nav>
+  <small data-i="tools"></small><div dir="ltr" id="tools"></div>
+ </aside>
+ <section>
+  <div class="bar"><b id="subject"></b><button id="remove" data-i="remove"></button></div>
+  <div id="scroll">
+   <div id="welcome"><small dir="ltr">MCP / 01</small><h1 data-i="welcome"></h1><p data-i="hint"></p></div>
+   <div id="messages" role="log"></div>
+  </div>
+  <div class="dock">
+   <div id="suggestions"></div>
+   <form id="composer" autocomplete="off">
+    <input id="prompt" dir="auto" required maxlength="180" spellcheck="false">
+    <button class="primary" data-i="send"></button>
+   </form>
+   <footer id="notice" role="status"></footer>
+  </div>
+ </section>
+</main>
+</body></html>

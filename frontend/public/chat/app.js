@@ -1,0 +1,168 @@
+import { Gateway, interpret, planFor } from './gateway.js'
+
+const copy = {
+  mode: ['محاكاة محلية · بوابة فعلية', 'Local simulation · Live gateway'],
+  dashboard: ['لوحة التحكم ↗', 'Dashboard ↗'], exit: ['قطع الاتصال', 'Disconnect'],
+  title: ['محادثة الأدوات', 'Tool chat'],
+  intro: ['استخدم رمز وكيل MCP من صفحة العملاء في لوحة التحكم. لا تحتاج إلى اشتراك أو مفتاح نموذج.', 'Use an MCP agent credential from the dashboard’s Clients page. No model key or subscription required.'],
+  key: ['رمز الوكيل', 'Agent credential'], connect: ['اتصال بالبوابة', 'Connect to gateway'],
+  privacy: ['تُحفظ المحادثات والرمز في ذاكرة الصفحة فقط. تسجّل البوابة الاستدعاءات للتدقيق.', 'Chats and credentials stay in page memory. The gateway audits calls.'],
+  error: ['تعذر الاتصال. تحقق من الرمز وعنوان البوابة.', 'Connection failed. Check the credential and gateway origin.'],
+  create: ['＋ محادثة جديدة', '＋ New chat'], history: ['المحادثات', 'Conversations'],
+  tools: ['الأدوات المكتشفة', 'Discovered tools'], remove: ['حذف المحادثة', 'Delete chat'],
+  confirm: ['حذف المحادثة المحلية؟ سيبقى سجل التدقيق وأي طلب موافقة لدى البوابة.', 'Delete local chat? Gateway approvals and audit records will remain.'],
+  welcome: ['ما الذي تريد تنفيذه؟', 'What would you like to run?'],
+  hint: ['اختر مثالًا ثم اضغط إرسال. تدعم المحاكاة قراءة السجلات وتعديلها والتحقق من حالة المختبر.', 'Pick an example, then send. The simulation supports record reads, updates and lab status.'],
+  send: ['إرسال', 'Send'], placeholder: ['اكتب أمرًا تجريبيًا…', 'Type a demo command…'],
+  running: ['جارٍ التحقق والتنفيذ…', 'Checking with the gateway…'],
+  allowed: ['سُمح بالطلب ونُفّذ', 'Allowed and executed'],
+  denied: ['رفضت البوابة الطلب. تحقق من صلاحية الوكيل والمورد وحالة الموافقة.', 'Gateway denied the request. Check agent access, resource and approval status.'],
+  waiting: ['بانتظار موافقة بشرية. اطلب من المراجع التحقق من الرقم ثم استأنف بعد الموافقة.', 'Awaiting human review. Ask a reviewer to verify the ID, then resume after approval.'],
+  rejected: ['رفض المراجع الطلب.', 'The reviewer rejected the request.'],
+  pending: ['الموافقة ما زالت معلقة.', 'Approval is still pending.'],
+  resume: ['استئناف بعد الموافقة', 'Resume after approval'],
+  resumed: ['أُرسل طلب الاستئناف', 'Resume submitted'],
+  blocked: ['حجبت البوابة النتيجة. راجع السجل قبل تكرار الطلب.', 'Response blocked. Check the audit before repeating.'],
+  failed: ['تعذّر تنفيذ الأداة.', 'Tool execution failed.'],
+  unknown: ['لم تتأكد النتيجة. راجع سجل التدقيق قبل إعادة الإرسال.', 'Outcome uncertain. Check the audit before resending.'],
+  unsupported: ['لم يُرسل طلب. استخدم صيغة الأمثلة وتأكد من توفر أداة واحدة مطابقة.', 'Nothing sent. Check the example syntax and that exactly one matching tool is available.'],
+  chat: ['محادثة', 'Chat'], empty: ['لا توجد أدوات', 'No tools'],
+  examples: [['اقرأ السجل F001', 'Read record F001'], ['اقرأ السجل F003', 'Read record F003'],
+    ['عدّل السجل F002 إلى Demo update', 'Update record F002 to Demo update'], ['حالة المختبر', 'Lab status']]
+}
+
+const $ = id => document.getElementById(id)
+let lang = 0, gateway, tools = [], threads = [], current, counter = 0, busy = false
+const t = key => copy[key][lang]
+
+function add(parent, tag, value, handler) {
+  const el = document.createElement(tag)
+  el.textContent = value
+  if (handler) {
+    el.onclick = handler
+    el.disabled = busy
+  }
+  parent.append(el)
+  return el
+}
+
+function create() {
+  current = { number: ++counter, turns: [], draft: '' }
+  threads.unshift(current)
+  render()
+}
+
+function render() {
+  document.documentElement.lang = lang ? 'en' : 'ar'
+  document.documentElement.dir = lang ? 'ltr' : 'rtl'
+  document.querySelectorAll('[data-i]').forEach(el => { el.textContent = t(el.dataset.i) })
+  $('language').textContent = lang ? 'العربية' : 'English'
+  $('start').hidden = !!current
+  $('room').hidden = $('exit').hidden = !current
+  $('connect').querySelector('button').disabled = busy
+  if (!current) return
+  for (const id of ['exit', 'create', 'remove', 'prompt']) $(id).disabled = busy
+  $('composer').querySelector('button').disabled = busy
+  $('prompt').placeholder = t('placeholder')
+  $('prompt').setAttribute('aria-label', t('placeholder'))
+  $('prompt').value = current.draft
+  $('welcome').hidden = !!current.turns.length
+  $('notice').textContent = busy ? t('running') : t('privacy')
+  for (const id of ['history', 'tools', 'suggestions', 'messages']) $(id).replaceChildren()
+  for (const thread of threads) {
+    const title = thread.turns[0]?.input || t('chat') + ' ' + thread.number
+    const button = add($('history'), 'button', title, () => { current = thread; render() })
+    if (thread === current) {
+      button.setAttribute('aria-current', 'true')
+      $('subject').textContent = title
+    }
+  }
+  for (const name of tools.length ? tools : [t('empty')]) add($('tools'), 'code', name)
+  for (const pair of copy.examples) {
+    add($('suggestions'), 'button', pair[lang], () => {
+      $('prompt').value = current.draft = pair[lang]
+      $('prompt').focus()
+    })
+  }
+  for (const turn of current.turns) {
+    const article = add($('messages'), 'article', '')
+    article.dataset.state = turn.state
+    add(article, 'p', turn.input).dir = 'auto'
+    if (turn.plan) add(article, 'code', turn.plan.name + (turn.id != null ? '  /  #' + turn.id : '')).dir = 'ltr'
+    add(article, 'b', t(turn.state))
+    if (turn.output != null) add(article, 'pre', turn.output).dir = 'auto'
+    if (turn.approval) {
+      add(article, 'code', turn.approval).className = 'approval'
+      if (!turn.used) add(article, 'button', t('resume'), () => {
+        turn.used = true
+        turn.state = 'resumed'
+        execute(t('resume'), turn.plan, turn.approval)
+      })
+    }
+  }
+  $('scroll').scrollTop = $('scroll').scrollHeight
+}
+
+async function execute(input, plan, approval) {
+  if (busy) return
+  const turn = { input, plan, state: plan ? 'running' : 'unsupported' }
+  current.turns.push(turn)
+  busy = !!plan
+  render()
+  if (plan) {
+    try {
+      const result = interpret(await gateway.call(plan, approval))
+      if (result.state === 'pending' && approval) result.approval = approval
+      Object.assign(turn, result)
+    } catch {
+      turn.state = 'unknown'
+    }
+  }
+  busy = false
+  render()
+  $('prompt').focus()
+}
+
+$('connect').onsubmit = async event => {
+  event.preventDefault()
+  if (busy) return
+  busy = true
+  $('error').textContent = ''
+  gateway = new Gateway($('key').value.trim())
+  $('key').value = ''
+  render()
+  try {
+    tools = await gateway.open()
+    busy = false
+    create()
+  } catch {
+    gateway.close()
+    busy = false
+    $('error').textContent = t('error')
+    render()
+  }
+}
+$('language').onclick = () => { lang = 1 - lang; $('error').textContent = ''; render() }
+$('create').onclick = create
+$('remove').onclick = () => {
+  if (current.turns.length && !confirm(t('confirm'))) return
+  threads = threads.filter(thread => thread !== current)
+  current = threads[0]
+  if (current) render()
+  else create()
+}
+$('prompt').oninput = event => { current.draft = event.target.value }
+$('composer').onsubmit = event => {
+  event.preventDefault()
+  const input = current.draft.trim()
+  if (busy || !input) return
+  current.draft = ''
+  execute(input, planFor(input, tools))
+}
+$('exit').onclick = () => {
+  gateway.close()
+  location.reload()
+}
+window.addEventListener('pagehide', () => gateway?.close())
+window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
+render()
