@@ -4,6 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.authentication.bootstrap import bootstrap_admin
+from app.authentication.errors import AuthError
 from app.authentication.passwords import hash_password
 from app.authentication.rate_limit import LoginLimiter
 from app.authentication.tokens import timestamp, token_hash
@@ -240,3 +241,74 @@ def test_health_and_openapi(client):
     assert PREFIX + "/sessions/{session_id}" in paths
     assert "/mcp" in paths
     assert client.get("/mcp").status_code == 401
+
+
+def test_scoped_browser_sessions_are_independent(client, auth_db):
+    first, second = "a" * 32, "b" * 32
+    role = auth_db.execute("SELECT id FROM roles WHERE code='APPROVER'").fetchone()[0]
+    auth_db.execute(
+        """INSERT INTO users (role_id,username,display_name,password_hash,is_active,created_at)
+        VALUES (?, 'reviewer', 'Test reviewer', ?, 1, ?)""",
+        (role, hash_password(PASSWORD), timestamp()),
+    )
+
+    def sign_in(context, username):
+        return client.post(
+            PREFIX + "/login",
+            headers={**ORIGIN_HEADER, "X-Sentinel-Context": context},
+            json={"username": username, "password": PASSWORD},
+        )
+
+    def headers(context):
+        return {**ORIGIN_HEADER, "X-Sentinel-Context": context}
+
+    assert sign_in(first, "admin").status_code == 200
+    original_token = client.cookies[f"sentinel_session_{first}"]
+    assert sign_in(second, "reviewer").status_code == 200
+    assert client.get(PREFIX + "/me", headers=headers(first)).json()["username"] == "admin"
+    assert client.get(PREFIX + "/me", headers=headers(second)).json()["username"] == "reviewer"
+    assert client.get("/api/v1/users", headers=headers(second)).status_code == 403
+    assert client.get("/api/v1/users", headers=headers(first)).status_code == 200
+    assert client.get(PREFIX + "/me").status_code == 401
+    assert client.get(PREFIX + "/me", headers=headers("c" * 32)).status_code == 401
+    assert client.get(PREFIX + "/me", headers=headers("invalid")).status_code == 400
+    duplicate = client.get(
+        PREFIX + "/me",
+        headers=[("X-Sentinel-Context", first), ("X-Sentinel-Context", second)],
+    )
+    assert duplicate.status_code == 400
+    wrong_csrf = client.post(
+        PREFIX + "/logout",
+        headers={**headers(first), "X-CSRF-Token": client.cookies[f"sentinel_csrf_{second}"]},
+    )
+    assert wrong_csrf.status_code == 403
+
+    # Reauthentication in the same context invalidates that token, not the reviewer.
+    assert sign_in(first, "admin").status_code == 200
+    old_session = auth_db.execute(
+        "SELECT revoked_at FROM admin_sessions WHERE token_hash=?", (token_hash(original_token),)
+    ).fetchone()
+    assert old_session[0] is not None
+    logout = client.post(
+        PREFIX + "/logout",
+        headers={**headers(first), "X-CSRF-Token": client.cookies[f"sentinel_csrf_{first}"]},
+    )
+    assert logout.status_code == 200
+    assert client.get(PREFIX + "/me", headers=headers(first)).status_code == 401
+    assert client.get(PREFIX + "/me", headers=headers(second)).status_code == 200
+
+
+def test_explicit_context_never_falls_back_to_legacy_cookie(client):
+    assert login(client).status_code == 200
+    assert client.get(PREFIX + "/me", headers={"X-Sentinel-Context": "a" * 32}).status_code == 401
+    assert client.get(PREFIX + "/me").status_code == 200
+
+
+def test_login_rate_limit_across_addresses_for_same_account():
+    limiter = LoginLimiter(per_ip=10, total=60, per_account=2)
+    limiter.check("first", "admin")
+    limiter.check("second", " ADMIN ")
+    with pytest.raises(AuthError) as captured:
+        limiter.check("third", "admin")
+    assert captured.value.status == 429
+    limiter.check("third", "reviewer")

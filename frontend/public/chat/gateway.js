@@ -1,5 +1,12 @@
 const protocol = '2025-11-25'
 
+// The embedded frame shares the dashboard tab's sessionStorage, not its HttpOnly token.
+export function dashboardContext(){
+  const id=sessionStorage.getItem('sentinel-browser-context')
+  if(!/^[a-f0-9]{32}$/.test(id||''))throw new Error('session')
+  return id
+}
+
 export class Gateway {
   #key
   #sid
@@ -7,14 +14,17 @@ export class Gateway {
 
   #url
   #csrf
+  #context
 
   constructor(key, agentId = null) {
     this.#url = '/mcp'
     if (agentId !== null) {
       if (!Number.isSafeInteger(agentId) || agentId <= 0) throw new Error('agent')
       this.#url = '/api/v1/chat/' + agentId + '/mcp'
-      const cookie = document.cookie.split('; ').find(item => item.startsWith('sentinel_csrf='))
-      this.#csrf = cookie ? decodeURIComponent(cookie.slice('sentinel_csrf='.length)) : ''
+      this.#context = dashboardContext()
+      const name = 'sentinel_csrf_' + this.#context + '='
+      const cookie = document.cookie.split('; ').find(item => item.startsWith(name))
+      this.#csrf = cookie ? decodeURIComponent(cookie.slice(name.length)) : ''
     }
     this.#key = key
   }
@@ -25,8 +35,10 @@ export class Gateway {
       Accept: 'application/json, text/event-stream',
       'Content-Type': 'application/json'
     }
-    if (this.#csrf !== undefined) headers['X-CSRF-Token'] = this.#csrf
-    else headers.Authorization = 'Bearer ' + this.#key
+    if (this.#context !== undefined) {
+      headers['X-Sentinel-Context'] = this.#context
+      headers['X-CSRF-Token'] = this.#csrf
+    } else headers.Authorization = 'Bearer ' + this.#key
     if (this.#sid) {
       headers['Mcp-Session-Id'] = this.#sid
       headers['MCP-Protocol-Version'] = protocol

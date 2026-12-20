@@ -1,4 +1,4 @@
-import { Gateway, interpret, planFor } from './gateway.js'
+import { Gateway, dashboardContext, interpret, planFor } from './gateway.js'
 
 const copy = {
   mode: ['محاكاة محلية · بوابة فعلية', 'Local simulation · Live gateway'],
@@ -71,7 +71,7 @@ async function loadAgents() {
   render()
   $('agent').add(new Option(t('loading'), ''))
   try {
-    const response = await fetch('/api/v1/chat/agents', { cache: 'no-store', redirect: 'error' })
+    const response = await fetch('/api/v1/chat/agents', { cache: 'no-store', redirect: 'error', headers: {'X-Sentinel-Context': dashboardContext()} })
     if (!response.ok) throw new Error('session')
     const {items} = await response.json()
     $('agent').replaceChildren()

@@ -6,6 +6,7 @@ from contextlib import contextmanager
 
 from fastapi import Request
 
+from app.authentication.browser_context import csrf_cookie, session_cookie
 from app.authentication.errors import AuthError
 from app.authentication.origin import require_origin
 from app.authentication.service import AuthService
@@ -34,11 +35,11 @@ def authorized_session(
         require_origin(request)
     auth: AuthService = request.app.state.auth
     with auth.database.session(write=write) as db:
-        actor = auth.require_session(db, request.cookies.get("sentinel_session"))
+        actor = auth.require_session(db, session_cookie(request))
         if write:
             auth.require_csrf(
                 actor,
-                request.cookies.get("sentinel_csrf"),
+                csrf_cookie(request),
                 request.headers.get("x-csrf-token"),
             )
         options = (permission,) if isinstance(permission, str) else permission
