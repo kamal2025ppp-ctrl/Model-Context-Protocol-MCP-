@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai_agent.contracts import AgentError, decode
 from ai_agent.engine import catalog
 from ai_agent.ollama import OllamaPlanner
+from app.authentication.browser_context import csrf_cookie
 from app.authentication.errors import AuthError
 from app.authorization.permissions import authorized_session
 from app.gateway import transport
@@ -78,7 +79,7 @@ async def plan(request: Request, agent_id: int, body: Prompt):
             # credentials, database records, audit logs or conversation history.
             protected = (
                 gateway_credential(request),
-                request.cookies.get("sentinel_csrf"),
+                csrf_cookie(request),
                 request.headers.get("mcp-session-id"),
             )
             reply = await OllamaPlanner().propose(body.prompt, tools, protected=protected)

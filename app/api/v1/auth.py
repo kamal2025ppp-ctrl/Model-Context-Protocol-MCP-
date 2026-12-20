@@ -4,6 +4,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Query, Request, Response
 
+from app.authentication.browser_context import (
+    CSRF_COOKIE,
+    SESSION_COOKIE,
+    browser_context,
+    cookie_name,
+    csrf_cookie,
+    session_cookie,
+)
 from app.authentication.errors import AuthError
 from app.authentication.origin import require_origin
 from app.authentication.passwords import validate_password
@@ -11,8 +19,6 @@ from app.authentication.service import AuthService
 from app.schemas.auth import LoginRequest, PasswordChangeRequest
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
-SESSION_COOKIE = "sentinel_session"
-CSRF_COOKIE = "sentinel_csrf"
 
 
 def _service(request: Request) -> AuthService:
@@ -21,8 +27,8 @@ def _service(request: Request) -> AuthService:
 
 def _credentials(request: Request) -> tuple[str | None, str | None, str | None]:
     return (
-        request.cookies.get(SESSION_COOKIE),
-        request.cookies.get(CSRF_COOKIE),
+        session_cookie(request),
+        csrf_cookie(request),
         request.headers.get("x-csrf-token"),
     )
 
@@ -30,7 +36,7 @@ def _credentials(request: Request) -> tuple[str | None, str | None, str | None]:
 def _clear(request: Request, response: Response) -> None:
     for name in (SESSION_COOKIE, CSRF_COOKIE):
         response.delete_cookie(
-            name,
+            cookie_name(request, name),
             path="/",
             secure=request.app.state.secure_cookies,
             httponly=name == SESSION_COOKIE,
@@ -42,11 +48,16 @@ def _clear(request: Request, response: Response) -> None:
 def login(body: LoginRequest, request: Request, response: Response) -> dict:
     require_origin(request)
     address = request.client.host if request.client else "unknown"
-    request.app.state.login_limiter.check(address)
-    user, session, csrf, ttl = _service(request).login(body.username, body.password)
+    context = browser_context(request)
+    request.app.state.login_limiter.check(address, body.username)
+    user, session, csrf, ttl = _service(request).login(
+        body.username,
+        body.password,
+        previous_token=session_cookie(request) if context is not None else None,
+    )
     for name, value in ((SESSION_COOKIE, session), (CSRF_COOKIE, csrf)):
         response.set_cookie(
-            name,
+            cookie_name(request, name),
             value,
             max_age=ttl,
             path="/",
@@ -59,7 +70,7 @@ def login(body: LoginRequest, request: Request, response: Response) -> dict:
 
 @router.get("/me")
 def me(request: Request) -> dict:
-    return _service(request).me(request.cookies.get(SESSION_COOKIE))
+    return _service(request).me(session_cookie(request))
 
 
 @router.post("/logout")
@@ -92,7 +103,7 @@ def sessions(
     offset: Annotated[int, Query(ge=0, le=100000)] = 0,
     limit: Annotated[int, Query(ge=1, le=100)] = 25,
 ) -> dict:
-    return _service(request).sessions(request.cookies.get(SESSION_COOKIE), offset, limit)
+    return _service(request).sessions(session_cookie(request), offset, limit)
 
 
 @router.delete("/sessions/{session_id}")

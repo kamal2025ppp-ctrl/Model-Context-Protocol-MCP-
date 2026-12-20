@@ -21,10 +21,13 @@ async function login(page, user) {
   await expect(page.getByTestId('signed-in-username')).toHaveText(user)
 }
 
+async function contextHeaders(page){return {'X-Sentinel-Context':await page.evaluate(()=>sessionStorage.getItem('sentinel-browser-context'))}}
+
 async function post(page, path, data) {
-  const cookie = (await page.context().cookies()).find(c => c.name === 'sentinel_csrf')
+  const context = await contextHeaders(page)
+  const cookie = (await page.context().cookies()).find(c => c.name === 'sentinel_csrf_' + context['X-Sentinel-Context'])
   const response = await page.request.post('/api/v1' + path, {
-    headers: { Origin: new URL(page.url()).origin, 'X-CSRF-Token': cookie.value }, data
+    headers: { ...context, Origin: new URL(page.url()).origin, 'X-CSRF-Token': cookie.value }, data
   })
   expect(response.status()).toBe(200)
   return response.json()
@@ -32,7 +35,7 @@ async function post(page, path, data) {
 
 test('local chat through MCP, policy denial and separate human review', async ({page, browser}) => {
   await login(page, 'demo-admin')
-  const agents = await (await page.request.get('/api/v1/agents')).json()
+  const agents = await (await page.request.get('/api/v1/agents',{headers:await contextHeaders(page)})).json()
   const agent = agents.items.find(a => a.name === 'Inventory Agent')
   const {credential} = await post(page, '/agents/' + agent.id + '/credentials', {})
   const chat = await browser.newPage()
@@ -56,7 +59,7 @@ test('local chat through MCP, policy denial and separate human review', async ({
   await chat.locator('#create').click()
   await expect(chat.locator('article')).toHaveCount(0)
   await chat.locator('nav button').last().click()
-  const reviewer = await browser.newPage({baseURL:new URL(page.url()).origin})
+  const reviewer = await page.context().newPage()
   await login(reviewer,'demo-approver')
   await post(reviewer,'/approvals/' + id + '/approve',{note:'Verified demo update in isolated browser test'})
   await chat.locator('article button').click()
@@ -98,6 +101,10 @@ test('dashboard chat delegates only owned agents and preserves the session on mi
   const id = await frame.locator('#agent').inputValue()
   await frame.locator('#connect button').click()
   await expect(frame.locator('#tools')).toContainText('read_record')
+  const reviewer = await page.context().newPage()
+  await login(reviewer,'demo-approver')
+  await expect(page.getByTestId('signed-in-username')).toHaveText('demo-admin')
+  await expect(frame.locator('#tools')).toContainText('read_record')
   await frame.locator('#suggestions button').first().click()
   await frame.locator('#composer button').click()
   await expect(frame.locator('article')).toHaveAttribute('data-state','allowed')
@@ -114,18 +121,20 @@ test('dashboard chat delegates only owned agents and preserves the session on mi
   const endpoint = '/api/v1/chat/' + id + '/mcp'
   const origin = new URL(page.url()).origin
   const data = {jsonrpc:'2.0',id:1,method:'tools/list',params:{}}
-  const missingCsrf = await page.request.post(endpoint,{headers:{Origin:origin},data})
+  const missingCsrf = await page.request.post(endpoint,{headers:{...await contextHeaders(page),Origin:origin},data})
   expect(missingCsrf.status()).toBe(403)
+  await reviewer.close()
 })
 
 test('approvers cannot open or invoke dashboard chat', async ({page}) => {
   await login(page,'demo-approver')
   await expect(page.getByTestId('chat-menu')).toHaveCount(0)
   await expect(page.getByTestId('chat-bubble')).toHaveCount(0)
-  expect((await page.request.get('/api/v1/chat/agents')).status()).toBe(403)
-  const cookie = (await page.context().cookies()).find(c => c.name === 'sentinel_csrf')
+  expect((await page.request.get('/api/v1/chat/agents',{headers:await contextHeaders(page)})).status()).toBe(403)
+  const context = await contextHeaders(page)
+  const cookie = (await page.context().cookies()).find(c => c.name === 'sentinel_csrf_' + context['X-Sentinel-Context'])
   const response = await page.request.post('/api/v1/chat/1/mcp',{
-    headers:{Origin:new URL(page.url()).origin,'X-CSRF-Token':cookie.value},
+    headers:{...context,Origin:new URL(page.url()).origin,'X-CSRF-Token':cookie.value},
     data:{jsonrpc:'2.0',id:1,method:'tools/list'}
   })
   expect(response.status()).toBe(403)

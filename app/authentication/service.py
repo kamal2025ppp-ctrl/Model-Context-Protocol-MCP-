@@ -40,7 +40,9 @@ class AuthService:
             ],
         }
 
-    def login(self, username: str, password: str) -> tuple[dict, str, str, int]:
+    def login(
+        self, username: str, password: str, *, previous_token: str | None = None
+    ) -> tuple[dict, str, str, int]:
         username = normalize_username(username)
         with self.database.session() as db:
             found = db.execute(
@@ -71,6 +73,18 @@ class AuthService:
                 ttl = json.loads(setting[0]) if setting else None
                 if type(ttl) is not int or not 1 <= ttl <= 1800:
                     raise AuthError(503, "SESSION_CONFIGURATION_INVALID")
+                # Replace only the previous session in this browser context.
+                # Other tabs and devices retain their independently issued sessions.
+                previous = db.execute(
+                    "SELECT id, user_id FROM admin_sessions WHERE token_hash=? AND revoked_at IS NULL",
+                    (token_hash(previous_token),),
+                ).fetchone()
+                if previous is not None:
+                    db.execute(
+                        "UPDATE admin_sessions SET revoked_at=? WHERE id=?",
+                        (timestamp(), previous["id"]),
+                    )
+                    record_auth(db, "LOGOUT", "SUCCESS", previous["user_id"], previous["id"])
                 session, csrf = new_token(), new_token()
                 sid = db.execute(
                     """INSERT INTO admin_sessions (user_id, token_hash, csrf_hash, expires_at)

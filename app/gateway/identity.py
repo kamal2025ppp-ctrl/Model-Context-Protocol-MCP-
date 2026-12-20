@@ -1,5 +1,6 @@
 """Keep dashboard delegation separate from bearer authentication on /mcp."""
 
+from app.authentication.browser_context import csrf_cookie, session_cookie
 from app.authentication.errors import AuthError
 from app.authentication.origin import require_origin
 from app.authorization.permissions import require_permission
@@ -8,7 +9,7 @@ from app.services.agents import get_agent, require_agent
 
 def gateway_credential(request):
     if hasattr(request.state, "dashboard_agent"):
-        return request.cookies.get("sentinel_session")
+        return session_cookie(request)
     return (request.headers.get("authorization") or "").partition(" ")[2]
 
 
@@ -22,7 +23,7 @@ def gateway_agent(db, request):
     auth = request.app.state.auth
     actor = auth.require_session(db, gateway_credential(request))
     auth.require_csrf(
-        actor, request.cookies.get("sentinel_csrf"), request.headers.get("x-csrf-token")
+        actor, csrf_cookie(request), request.headers.get("x-csrf-token")
     )
     require_permission(db, actor, "agents.manage")
     agent = get_agent(db, agent_id)
