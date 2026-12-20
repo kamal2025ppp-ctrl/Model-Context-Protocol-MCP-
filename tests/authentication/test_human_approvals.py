@@ -24,6 +24,12 @@ PREFIX = "/api/v1"
 def pending(auth_path):
     with Database(auth_path).session(write=True) as db:
         owner = db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
+        db.execute(
+            """INSERT INTO users (role_id,username,display_name,password_hash,is_active,created_at)
+            SELECT r.id,'review-fixture','Independent reviewer',u.password_hash,1,?
+            FROM roles r JOIN users u ON u.id=? WHERE r.code='APPROVER'""",
+            (timestamp(), owner),
+        )
         agent = agents.create_agent(db, owner, "Approval agent", owner)
         agents.issue(db, owner, agent["id"])
         server = db.execute(
@@ -129,10 +135,14 @@ def test_review_requires_approver_role(client, pending):
     )
 
 
+def reviewer(db):
+    return db.execute("SELECT id FROM users WHERE username='review-fixture'").fetchone()[0]
+
+
 def test_mismatched_and_replayed_approval(auth_path, pending):
     item, context, owner, _ = pending
     with Database(auth_path).session(write=True) as db:
-        store.review(db, owner, item["id"], "Reviewed", "APPROVED")
+        store.review(db, reviewer(db), item["id"], "Reviewed", "APPROVED")
         with pytest.raises(AuthError, match="APPROVAL_CONTEXT_CHANGED"):
             store.consume(db, item["id"], {**context, "arguments_hash": "0" * 64})
         assert store.detail(db, item["id"])["status"] == "APPROVED"
@@ -145,7 +155,7 @@ def test_mismatched_and_replayed_approval(auth_path, pending):
 def test_expired_and_rejected_requests(auth_path, pending):
     item, context, owner, _ = pending
     with Database(auth_path).session(write=True) as db:
-        store.review(db, owner, item["id"], "Rejected", "REJECTED")
+        store.review(db, reviewer(db), item["id"], "Rejected", "REJECTED")
         with pytest.raises(AuthError, match="APPROVAL_REJECTED"):
             store.consume(db, item["id"], context)
         db.execute(
@@ -154,7 +164,7 @@ def test_expired_and_rejected_requests(auth_path, pending):
         )
         assert store.detail(db, item["id"])["status"] == "EXPIRED"
         with pytest.raises(AuthError, match="APPROVAL_NOT_REVIEWABLE"):
-            store.review(db, owner, item["id"], "Too late", "APPROVED")
+            store.review(db, reviewer(db), item["id"], "Too late", "APPROVED")
         assert store.expire(db) == 1
 
 
@@ -162,7 +172,7 @@ def test_concurrent_consumption(auth_path, pending):
     item, context, owner, _ = pending
     database = Database(auth_path)
     with database.session(write=True) as db:
-        store.review(db, owner, item["id"], "Reviewed", "APPROVED")
+        store.review(db, reviewer(db), item["id"], "Reviewed", "APPROVED")
 
     def retry():
         try:
@@ -180,8 +190,38 @@ def test_concurrent_consumption(auth_path, pending):
 def test_rotation_invalidates_approval(auth_path, pending):
     item, context, owner, _ = pending
     with Database(auth_path).session(write=True) as db:
-        store.review(db, owner, item["id"], "Reviewed", "APPROVED")
+        store.review(db, reviewer(db), item["id"], "Reviewed", "APPROVED")
         agents.issue(db, owner, context["agent_id"])
         assert store.detail(db, item["id"])["status"] == "INVALIDATED"
         with pytest.raises(AuthError, match="APPROVAL_INVALIDATED"):
             store.consume(db, item["id"], context)
+
+
+def test_dashboard_approval_requires_original_live_session(client, auth_db, pending):
+    item, context, owner, _ = pending
+    db = auth_db
+    with pytest.raises(AuthError, match="SELF_APPROVAL_FORBIDDEN"):
+        store.review(db, owner, item["id"], "Own request", "APPROVED")
+    for _ in range(2):
+        response = client.post(
+            PREFIX + "/auth/login",
+            headers={"Origin": ORIGIN},
+            json={"username": "admin", "password": PASSWORD},
+        )
+        assert response.status_code == 200
+    first, second = [row[0] for row in db.execute("SELECT id FROM admin_sessions ORDER BY id")]
+    db.execute("UPDATE agents SET expires_at=?", (timestamp(-60),))
+    with pytest.raises(AuthError, match="APPROVAL_CONTEXT_CHANGED"):
+        store.review(db, reviewer(db), item["id"], "Expired bearer", "APPROVED")
+    db.execute("DELETE FROM approval_requests WHERE id=?", (item["id"],))
+    request = store.create(db, item["call_id"], context["agent_id"], dashboard_session=first)
+    assert "dashboard_session_id" not in request
+    key = request["id"]
+    store.review(db, reviewer(db), key, "Independent review", "APPROVED")
+    for wrong in (None, second):
+        with pytest.raises(AuthError, match="APPROVAL_CONTEXT_CHANGED"):
+            store.consume(db, key, context, dashboard_session=wrong)
+    db.execute("UPDATE admin_sessions SET revoked_at=? WHERE id=?", (timestamp(), first))
+    with pytest.raises(AuthError, match="APPROVAL_CONTEXT_CHANGED"):
+        store.consume(db, key, context, dashboard_session=first)
+    assert store.detail(db, key)["status"] == "APPROVED"

@@ -186,6 +186,7 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                         raise AuthError(503, "SERVER_NOT_CONNECTED")
                 except AuthError as error:
                     decision, reason = "DENY", error.code
+            dashboard_session = getattr(request.state, "dashboard_session_id", None)
             accepted_id = None
             if decision == "REQUIRE_APPROVAL" and approval_id is not None:
                 try:
@@ -201,6 +202,7 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                             "resource_key": fingerprint(resource),
                             "action": action,
                         },
+                        dashboard_session=dashboard_session,
                     )
                     decision, reason = "ALLOW", "APPROVAL_CONSUMED"
                     accepted_id = approval_id
@@ -225,7 +227,9 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
             )
             if decision == "REQUIRE_APPROVAL":
                 try:
-                    item = approvals.create(db, result["call_id"], agent["id"])
+                    item = approvals.create(
+                        db, result["call_id"], agent["id"], dashboard_session=dashboard_session
+                    )
                     result["approval_id"] = item["id"]
                 except AuthError as error:
                     db.execute(

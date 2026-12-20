@@ -26,7 +26,8 @@ FIELDS = {
         "dispatched_at finished_at processing_ms"
     ),
     "approval_requests": (
-        "id call_id status reviewer_id review_note created_at expires_at reviewed_at consumed_at"
+        "id call_id status reviewer_id review_note created_at expires_at reviewed_at consumed_at "
+        "dashboard_session_id"
     ),
     "security_events": (
         "id call_id definition_id event_type severity details_json review_status reviewer_id "

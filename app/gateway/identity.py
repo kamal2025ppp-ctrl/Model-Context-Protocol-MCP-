@@ -27,4 +27,5 @@ def gateway_agent(db, request):
     agent = get_agent(db, agent_id)
     if agent["owner_id"] != actor["user_id"] or not agent["is_active"] or not agent["owner_active"]:
         raise AuthError(403, "CHAT_AGENT_UNAVAILABLE")
+    request.state.dashboard_session_id = actor["session_id"]
     return agent
