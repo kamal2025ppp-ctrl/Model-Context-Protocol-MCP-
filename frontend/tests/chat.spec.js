@@ -1,3 +1,4 @@
+import { submitLogin } from './submitLogin.js'
 import { test, expect } from '@playwright/test'
 import { interpret, planFor } from '../public/chat/gateway.js'
 
@@ -17,7 +18,7 @@ async function login(page, user) {
   await page.goto('/ui/')
   await page.getByTestId('username').fill(user)
   await page.getByTestId('password').fill('browser-test-only-2026')
-  await page.locator('.login-card button[type=submit]').first().click()
+  await submitLogin(page, page.locator('.login-card button[type=submit]').first())
   await expect(page.getByTestId('signed-in-username')).toHaveText(user)
 }
 
