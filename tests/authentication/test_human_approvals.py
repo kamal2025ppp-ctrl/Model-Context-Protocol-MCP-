@@ -11,6 +11,7 @@ from app.authentication.tokens import timestamp
 from app.database.manager import Database
 from app.discovery import store as discovery
 from app.discovery.definitions import fingerprint, inspect_definition
+from app.maintenance import retention
 from app.policy_engine import store as policies
 from app.schemas.discovery import Approve
 from app.services import agents
@@ -225,3 +226,7 @@ def test_dashboard_approval_requires_original_live_session(client, auth_db, pend
     with pytest.raises(AuthError, match="APPROVAL_CONTEXT_CHANGED"):
         store.consume(db, key, context, dashboard_session=first)
     assert store.detail(db, key)["status"] == "APPROVED"
+    db.execute("UPDATE admin_sessions SET expires_at='2020-01-01' WHERE id=?", (first,))
+    assert first not in retention.candidates(db)["sessions"]
+    db.execute("DELETE FROM approval_requests WHERE id=?", (key,))
+    assert first in retention.candidates(db)["sessions"]
