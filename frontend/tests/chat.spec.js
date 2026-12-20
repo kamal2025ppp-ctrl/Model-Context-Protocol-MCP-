@@ -1,3 +1,4 @@
+import { submitLogin } from './submitLogin.js'
 import { test, expect } from '@playwright/test'
 import { interpret, planFor } from '../public/chat/gateway.js'
 
@@ -17,7 +18,7 @@ async function login(page, user) {
   await page.goto('/ui/')
   await page.getByTestId('username').fill(user)
   await page.getByTestId('password').fill('browser-test-only-2026')
-  await page.locator('.login-card button[type=submit]').first().click()
+  await submitLogin(page, page.locator('.login-card button[type=submit]').first())
   await expect(page.getByTestId('signed-in-username')).toHaveText(user)
 }
 
@@ -116,6 +117,14 @@ test('dashboard chat delegates only owned agents and preserves the session on mi
   await frame.locator('#suggestions button').nth(1).click()
   await frame.locator('#composer button').click()
   await expect(frame.locator('article').last()).toHaveAttribute('data-state','denied')
+  await frame.locator('#suggestions button').nth(2).click()
+  await frame.locator('#composer button').click()
+  const update = frame.locator('article').last()
+  await expect(update).toHaveAttribute('data-state','waiting')
+  const approval = await update.locator('.approval').innerText()
+  await post(reviewer,'/approvals/' + approval + '/approve',{note:'Reviewed in a separate tab'})
+  await update.locator('button').click()
+  await expect(frame.locator('article').last()).toHaveAttribute('data-state','allowed')
   expect(requests.length).toBeGreaterThanOrEqual(5)
   expect(requests.every(hasBearer => !hasBearer)).toBeTruthy()
   const endpoint = '/api/v1/chat/' + id + '/mcp'

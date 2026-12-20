@@ -41,7 +41,10 @@ def candidates(db):
         row[0]
         for row in db.execute(
             """SELECT id FROM admin_sessions WHERE expires_at<? AND id<
-            (SELECT max(id) FROM admin_sessions) ORDER BY id LIMIT ?""",
+            (SELECT max(id) FROM admin_sessions)
+            AND NOT EXISTS (SELECT 1 FROM approval_requests a
+                WHERE a.dashboard_session_id=admin_sessions.id)
+            ORDER BY id LIMIT ?""",
             (sessions, BATCH),
         )
     ]

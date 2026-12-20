@@ -10,3 +10,17 @@ Stage 12 consumes the approval in the same durable transaction as dispatch admis
 
 ## Reviewer workspace
 APPROVER has a dedicated overview, existing approval queue, personal decision history, pending-request notifications, and account page. GET /api/v1/approvals/my-decisions requires approvals.review and derives the actor from the authenticated session; only that actor's successful approval/rejection/revocation audit events are returned with bounded pagination and minimal fields. No general audit permission or new role grants. Notifications are the live pending queue, refreshed every 15 seconds while visible, not durable read/unread or push notifications. Overview counts describe all requests accessible to the approver, while personal history is scoped to the signed-in reviewer.
+
+## Dashboard review and resumption
+
+Keep the requester's dashboard tab open. In a fresh tab, sign in as a different
+approver and review the matching request ID. Resume in the original chat after
+approval. The gateway evaluates policy again and consumes the grant once.
+The reviewer cannot approve requests owned by their own account.
+
+Migration 010 invalidates outstanding grants and pending requests created before
+the credential source was recorded. Submit new requests after upgrading. Existing
+history remains. Dashboard requests require the original live owner session and
+agents.manage. They do not require an independent agent API token. Bearer requests
+still require an active agent credential. Switching between these two paths,
+using a different login, revocation, or expiry prevents resumption.

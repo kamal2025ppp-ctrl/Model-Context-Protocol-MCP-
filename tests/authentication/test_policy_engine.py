@@ -403,7 +403,13 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
         assert operation(client, h, active, "rollback").status_code == 200
         approval_id = call("F002")["_meta"]["sentinelApprovalId"]
         # The review API is tested separately; here exercise admission through MCP.
-        approvals.review(auth_db, owner, approval_id, "Reviewed", "APPROVED")
+        reviewer_id = auth_db.execute(
+            """INSERT INTO users (role_id,username,display_name,password_hash,is_active,created_at)
+            SELECT r.id,'policy-reviewer','Reviewer',u.password_hash,1,?
+            FROM roles r JOIN users u ON u.id=? WHERE r.code='APPROVER'""",
+            (timestamp(), owner),
+        ).lastrowid
+        approvals.review(auth_db, reviewer_id, approval_id, "Reviewed", "APPROVED")
         assert call("F003", approval_id)["_meta"]["sentinelDecision"] == "DENY"
         approved = call("F002", approval_id)
         assert approved["_meta"]["sentinelDecision"] == "ALLOW"

@@ -1,3 +1,4 @@
+import { submitLogin } from './submitLogin.js'
 import { test, expect } from '@playwright/test'
 const password='browser-test-only-2026'
 async function signIn(page, username){
@@ -8,7 +9,7 @@ async function signIn(page, username){
  await expect(page.locator('.sidebar')).toHaveCount(0)
  await page.getByTestId('username').fill(username)
  await page.getByTestId('password').fill(password)
- await page.getByRole('button',{name:'Secure sign in'}).click()
+ await submitLogin(page, page.getByRole('button',{name:'Secure sign in'}))
  await expect(page.locator('.sidebar')).toBeVisible({timeout:30000})
  await expect(page.locator('.workspace-v2')).toHaveCount(1)
  expect(await page.locator('.workspace-v2').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('linear-gradient')
