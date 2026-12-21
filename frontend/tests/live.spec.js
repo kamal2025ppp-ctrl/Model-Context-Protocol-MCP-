@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test'
+import { submitLogin } from './submitLogin.js'
 const password='browser-test-only-2026'
 async function signIn(page, username){
  await page.addInitScript(()=>localStorage.setItem('sentinel-language','en'))
@@ -8,7 +9,7 @@ async function signIn(page, username){
  await expect(page.locator('.sidebar')).toHaveCount(0)
  await page.getByTestId('username').fill(username)
  await page.getByTestId('password').fill(password)
- await page.getByRole('button',{name:'Secure sign in'}).click()
+ await submitLogin(page,page.getByRole('button',{name:'Secure sign in'}))
  await expect(page.locator('.sidebar')).toBeVisible({timeout:30000})
  await expect(page.locator('.workspace-v2')).toHaveCount(1)
  expect(await page.locator('.workspace-v2').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('linear-gradient')
@@ -35,7 +36,8 @@ async function visit(page,path){
  await expect(page.getByText('Loading server data…',{exact:true})).toHaveCount(0,{timeout:30000})
  await expect(page.locator('.content [role="alert"]')).toHaveCount(0)
 }
-async function read(page,path){const r=await page.request.get('/api/v1'+path);expect(r.ok()).toBeTruthy();return r.json()}
+async function contextHeaders(page){return {'X-Sentinel-Context':await page.evaluate(()=>sessionStorage.getItem('sentinel-browser-context'))}}
+async function read(page,path){const r=await page.request.get('/api/v1'+path,{headers:await contextHeaders(page)});expect(r.ok()).toBeTruthy();return r.json()}
 test('system admin navigates real records and persists a new agent',async({page})=>{
  await signIn(page,'demo-admin')
  await expect(page.getByText('Total calls',{exact:true})).toBeVisible({timeout:30000})
@@ -263,6 +265,9 @@ test('approver has only approved routes and can review a real pending approval',
 })
 test('auditor exports an actual report without administrative mutation access',async({page})=>{
  await signIn(page,'demo-auditor')
+ await visit(page,'/audit')
+ await page.getByRole('button',{name:'Verify integrity',exact:true}).click()
+ await expect(page.getByTestId('audit-integrity-status')).toContainText('Local chain matches records')
  await visit(page,'/reports')
  await expect(page.locator('.report-overview')).toBeVisible()
  await expect(page.getByRole('button',{name:'Export PDF',exact:true})).toHaveCSS('background-color','rgb(190, 18, 60)')
@@ -292,7 +297,7 @@ test('auditor exports an actual report without administrative mutation access',a
  await page.getByRole('dialog').getByRole('button',{name:'Confirm',exact:true}).click()
  expect((await download).suggestedFilename()).toBe('sentinel-security.json')
  await visit(page,'/events')
- expect(await page.request.patch('/api/v1/settings',{data:{}}).then(r=>r.status())).not.toBe(200)
+ expect(await page.request.patch('/api/v1/settings',{data:{},headers:await contextHeaders(page)}).then(r=>r.status())).not.toBe(200)
  await page.goto('/ui/#/settings')
  await expect(page.getByRole('heading',{name:'403'})).toBeVisible()
 })
@@ -492,33 +497,21 @@ test('operator has a dedicated workspace without registry administration',async(
 })
 
 
-test('switch accounts in one browser without retaining previous role or navigation',async({page})=>{
+test('admin and reviewer retain independent sessions in the same browser',async({page})=>{
  await signIn(page,'demo-admin')
  const other=await page.context().newPage()
- await other.goto('/ui/#/dashboard')
- await expect(other.getByTestId('signed-in-role')).toHaveAttribute('data-role','SYSTEM_ADMIN')
- await page.goto('/ui/')
- await expect(page).toHaveURL(/#\/login$/)
- await expect(page.locator('.sidebar')).toHaveCount(0)
- await expect(page.getByTestId('active-username')).toHaveText('demo-admin')
- await page.getByRole('button',{name:'Continue to my workspace'}).click()
- await expect(page).toHaveURL(/#\/dashboard$/)
- await page.goto('/ui/#/login')
- await expect(page.getByTestId('active-username')).toHaveText('demo-admin')
- await page.getByRole('button',{name:'Sign out and switch account'}).click()
- await expect(page.getByTestId('username')).toBeVisible()
- await page.getByTestId('username').fill('demo-approver')
- await page.getByTestId('password').fill(password)
- await page.getByRole('button',{name:'Secure sign in'}).click()
- await expect(page.getByTestId('signed-in-username')).toHaveText('demo-approver')
- await expect(page.getByTestId('signed-in-role')).toHaveAttribute('data-role','APPROVER')
- await expect(page).toHaveURL(/#\/review-home$/)
- await expect(page.locator('.sidebar nav a')).toHaveCount(5)
- await expect(page.locator('[data-nav=users]')).toHaveCount(0)
+ await signIn(other,'demo-approver')
+ expect((await read(page,'/auth/me')).role).toBe('SYSTEM_ADMIN')
+ expect((await read(other,'/auth/me')).role).toBe('APPROVER')
+ expect((await other.request.get('/api/v1/users',{headers:await contextHeaders(other)})).status()).toBe(403)
+ await page.reload()
+ await expect(page.getByTestId('signed-in-username')).toHaveText('demo-admin')
  await expect(other.getByTestId('signed-in-username')).toHaveText('demo-approver')
- await expect(other).toHaveURL(/#\/review-home$/)
- expect((await read(page,'/auth/me')).role).toBe('APPROVER')
- expect((await page.request.get('/api/v1/users')).status()).toBe(403)
+ await other.reload()
+ await expect(other.getByTestId('signed-in-role')).toHaveAttribute('data-role','APPROVER')
+ await other.getByRole('button',{name:'Sign out',exact:true}).click()
+ await expect(other.getByTestId('username')).toBeVisible()
+ expect((await read(page,'/auth/me')).role).toBe('SYSTEM_ADMIN')
  await other.close()
  await page.getByRole('button',{name:'Sign out',exact:true}).click()
  await expect(page.getByTestId('username')).toBeVisible()

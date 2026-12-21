@@ -16,9 +16,16 @@ const route=useRoute(),router=useRouter()
 const key=route.meta.key,id=route.params.id,detail=Boolean(id),isNew=key==='policy-new'
 const tabs=computed(()=>detail?(detailTabs[key]||[]).filter(t=>!(key==='servers'&&t[0]==='tools'&&!can('tools.read'))):(tabNames[key]||[]))
 const tab=ref(tabs.value[0]?.[0]||'overview'),offset=ref(0),limit=ref(25)
-const filters=reactive({}),data=ref(null),record=ref(null),extras=ref({}),loading=ref(false),error=ref(''),toast=ref(''),modal=ref(null),saving=ref(false),modalError=ref(''),ruleDraft=ref([]),settingsDraft=reactive({}),auto=ref(false),period=ref(7),lastUpdate=ref(''),clock=ref(Date.now())
+const filters=reactive({}),data=ref(null),record=ref(null),extras=ref({}),loading=ref(false),error=ref(''),toast=ref(''),modal=ref(null),saving=ref(false),modalError=ref(''),ruleDraft=ref([]),settingsDraft=reactive({}),auto=ref(key==='approvals'),period=ref(7),lastUpdate=ref(''),clock=ref(Date.now())
 let controller, timer, tick, debounce, sequence=0, returnFocus
 const dialogRef=ref(null)
+const auditCheck=ref(null),auditChecking=ref(false)
+async function checkAudit(){
+ auditChecking.value=true;auditCheck.value=null
+ try{auditCheck.value=await api('/audit/integrity',{method:'POST'})}
+ catch{auditCheck.value={status:'UNAVAILABLE'}}
+ finally{auditChecking.value=false}
+}
 const loadingText=computed(()=>tr('جار تحميل البيانات من السيرفر…','Loading server data…'))
 const reportSummary=computed(()=>key==='reports'&&!['tools','agents'].includes(tab.value))
 const pageTitle=computed(()=>key==='dashboard'?tr('لوحة العمليات الأمنية','Security operations dashboard'):key==='definition'?tr('تفاصيل التعريف','Definition details'):isNew?tr('إنشاء سياسة','New policy'):title(key))
@@ -269,13 +276,21 @@ async function exportPDF(){
  finally{pdfBusy.value=false}
 }
 function reportDistribution(values){return [{label:tr('العدد','Count'),data:Object.values(values),backgroundColor:Object.keys(values).map(k=>reportPalette[reportColor(k)]),borderWidth:0}]}
-onMounted(()=>{load();timer=setInterval(()=>{if(auto.value&&!document.hidden&&!loading.value&&!modal.value&&(key==='dashboard'||key==='events'||key==='approvals')&&!detail)load()},15000);tick=setInterval(()=>{clock.value=Date.now()},1000)})
-onBeforeUnmount(()=>{controller?.abort();clearInterval(timer);clearInterval(tick);clearTimeout(debounce)})
+function refreshVisible(){if(auto.value&&!document.hidden&&!loading.value&&!saving.value&&!modal.value&&(key==='approvals'||(!detail&&['dashboard','events'].includes(key))))load()}
+onMounted(()=>{load();timer=setInterval(refreshVisible,15000);document.addEventListener('visibilitychange',refreshVisible);tick=setInterval(()=>{clock.value=Date.now()},1000)})
+onBeforeUnmount(()=>{controller?.abort();clearInterval(timer);clearInterval(tick);clearTimeout(debounce);document.removeEventListener('visibilitychange',refreshVisible)})
 </script>
 <template>
 <div class="page-header" :class="{'dashboard-header':key==='dashboard'}"><div><div v-if="key!=='dashboard'" class="eyebrow">MCP SENTINEL / {{pageTitle}}</div><h1>{{pageTitle}} <span v-if="detail" class="muted">#{{String(id).length>12?String(id).slice(0,8):id}}</span></h1><p>{{key==='dashboard'?tr('نظرة شاملة على نشاط أدوات MCP والقرارات والتنبيهات الأمنية.','Monitor MCP tool activity, security decisions and alerts.'):tr('بيانات مباشرة من قاعدة النظام عبر API','Live records from the server API')}} <span v-if="lastUpdate">· {{lastUpdate}}</span></p></div><div class="toolbar"><button v-if="detail||isNew" @click="router.back()" data-action="neutral"><ArrowLeft :size="15"/>{{tr('رجوع','Back')}}</button><button @click="load" :disabled="loading" data-action="info"><RefreshCw :size="16"/>{{tr('تحديث','Refresh')}}</button><button v-if="!detail&&key==='users'&&tab==='users'" class="primary" @click="addUser" data-action="blue"><Plus :size="16"/>{{tr('إضافة مستخدم','New user')}}</button><button v-if="!detail&&key==='agents'" class="primary" @click="addAgent" data-action="blue"><Plus :size="16"/>{{tr('إضافة عميل','New agent')}}</button><button v-if="!detail&&key==='servers'&&can('servers.manage')" class="primary" @click="addServer" data-action="blue"><Plus :size="16"/>{{tr('تسجيل خادم','New server')}}</button><button v-if="!detail&&key==='policies'&&can('policy.create')" class="primary" @click="router.push('/policies/new')" data-action="blue"><Plus :size="16"/>{{tr('إنشاء سياسة','New policy')}}</button><button v-if="key==='reports'&&can('reports.export')" class="report-pdf-button" :disabled="pdfBusy||loading||!data" @click="exportPDF" data-action="danger"><Download :size="16"/>{{pdfBusy?tr('جار التجهيز…','Preparing…'):tr('تصدير PDF','Export PDF')}}</button><button v-if="!detail&&['audit','reports'].includes(key)&&can('reports.export')" @click="exportData" data-action="blue"><Download :size="16"/>{{tr('تصدير','Export')}}</button></div></div>
 <div v-if="toast" class="toast" role="status">{{toast}} <button class="small" @click="toast=''" data-action="neutral"><X :size="13"/></button></div>
 <div v-if="error" class="alert bad" role="alert">{{error}} <button @click="load" data-action="info"><RefreshCw :size="16" aria-hidden="true"/>{{tr('إعادة التحميل','Reload')}}</button></div>
+<section v-if="key==='audit'&&!detail" class="panel">
+ <div class="panel-title"><h3>{{tr('سلامة سجلات التدقيق','Audit integrity')}}</h3><button @click="checkAudit" :disabled="auditChecking" data-action="info"><ShieldCheck :size="16"/>{{auditChecking?tr('جار الفحص…','Checking…'):tr('فحص السلامة','Verify integrity')}}</button></div>
+ <p v-if="auditCheck" role="status" :class="auditCheck.status==='INVALID'?'alert bad':'muted'" data-testid="audit-integrity-status">
+ {{auditCheck.status==='VALID'?tr('السلسلة المحلية والسجلات متطابقة. نقطة التحقق الخارجية لم تُفحص.','Local chain matches records. External checkpoint not verified.'):auditCheck.status==='INVALID'?tr('اكتُشف خلل في السجلات. راجع التنبيهات الأمنية.','Integrity failure detected. Review security alerts.'):auditCheck.status==='LIMIT'?tr('تجاوز الفحص الحد المدعوم.','Inspection limit reached.'):tr('تعذر التحقق من السجلات.','Verification unavailable.')}}
+ <span v-if="auditCheck.checked_at"> · {{format(auditCheck.checked_at,'created_at')}} · {{tr('عناصر السلسلة المفحوصة','Chain entries checked')}} {{auditCheck.checked_entries}}</span>
+ </p>
+</section>
 <div v-if="tabs.length" class="tabs"><button v-for="t in tabs" :key="t[0]" :class="{active:tab===t[0]}" :aria-pressed="tab===t[0]" @click="switchTab(t[0])">{{tr(t[1],t[2])}}</button></div>
 <div v-if="key==='dashboard'" class="panel toolbar dashboard-toolbar"><label>{{tr('الفترة','Period')}}<select :aria-label="tr('الفترة','Period')" v-model="period" @change="period!=='custom'&&load()"><option :value="1">{{tr('آخر 24 ساعة','24 hours')}}</option><option :value="7">{{tr('آخر 7 أيام','7 days')}}</option><option :value="30">{{tr('آخر 30 يومًا','30 days')}}</option><option :value="90">{{tr('آخر 90 يومًا','90 days')}}</option><option value="custom">{{tr("مخصصة","Custom")}}</option></select></label><template v-if="period==='custom'"><label>{{tr("من","From")}}<input type="datetime-local" v-model="filters.start"></label><label>{{tr("إلى","To")}}<input type="datetime-local" v-model="filters.end"></label></template><label class="check"><input type="checkbox" v-model="auto">{{tr('تحديث تلقائي','Auto refresh')}}</label><button @click="showResult(tr('فحص الجاهزية','Readiness'),()=>api('/health/readiness'))" data-action="violet"><ShieldCheck :size="16"/>{{tr('فحص الجاهزية','Readiness check')}}</button></div>
 <div v-if="loading" class="panel empty" aria-live="polite">{{loadingText}}</div>

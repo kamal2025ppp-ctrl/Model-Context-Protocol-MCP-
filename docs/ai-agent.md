@@ -47,8 +47,9 @@ does not make API calls during automated tests or buy credits.
 The API receives the current natural-language task, descriptions and schemas of
 authorized tools, and gateway-released result data. The CLI requires explicit
 consent and is for synthetic lab data only. Provider fees and data handling
-policies apply. Known local and API credentials are blocked from model payloads.
-This is not general DLP or a guarantee against every prompt injection.
+policies apply. Known local and API credentials and recognized sensitive data
+are blocked from model payloads. See [the DLP scope and limitations](model-dlp.md).
+This is not enterprise DLP or a guarantee against every prompt injection.
 TLS verification is enabled, external destinations are fixed, and environment
 HTTP proxies and redirects are disabled.
 

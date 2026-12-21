@@ -6,6 +6,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from app.approvals import store as approvals
+from app.audit.integrity import allow_audit_mutation
 from app.audit.observability import record_denial
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
@@ -14,9 +15,9 @@ from app.discovery.catalog import read_catalog
 from app.discovery.definitions import canonical_json, fingerprint, inspect_definition
 from app.gateway.context import current_tool, require_unchanged
 from app.gateway.execution import execute, mark_dispatch, settings
+from app.gateway.identity import gateway_agent, gateway_credential
 from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
-from app.services.agents import require_agent
 from app.validators.arguments import validate_arguments
 
 
@@ -95,13 +96,12 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
     """Evaluate policy after preflight and dispatch only after commit."""
     database = request.app.state.auth.database
     pool = request.app.state.stdio_pool
-    authorization = request.headers.get("authorization")
     started = perf_counter()
     async with pool.lock:
         with database.session() as db:
-            agent = require_agent(db, authorization)
+            agent = gateway_agent(db, request)
             request.app.state.mcp_sessions.require(
-                session_id, agent["id"], authorization.partition(" ")[2]
+                session_id, agent["id"], gateway_credential(request)
             )
             row = current_tool(db, name)
             action = resource = None
@@ -157,9 +157,9 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                 except (AuthError, KeyError):
                     decision, reason = "DENY", "POLICY_UNAVAILABLE"
         with database.session(write=True) as db:
-            agent = require_agent(db, authorization)
+            agent = gateway_agent(db, request)
             request.app.state.mcp_sessions.require(
-                session_id, agent["id"], authorization.partition(" ")[2]
+                session_id, agent["id"], gateway_credential(request)
             )
             if stored_mismatch:
                 store.fail_discovery(db, None, row["server_id"], reason)
@@ -187,6 +187,7 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                         raise AuthError(503, "SERVER_NOT_CONNECTED")
                 except AuthError as error:
                     decision, reason = "DENY", error.code
+            dashboard_session = getattr(request.state, "dashboard_session_id", None)
             accepted_id = None
             if decision == "REQUIRE_APPROVAL" and approval_id is not None:
                 try:
@@ -202,6 +203,7 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                             "resource_key": fingerprint(resource),
                             "action": action,
                         },
+                        dashboard_session=dashboard_session,
                     )
                     decision, reason = "ALLOW", "APPROVAL_CONSUMED"
                     accepted_id = approval_id
@@ -226,7 +228,9 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
             )
             if decision == "REQUIRE_APPROVAL":
                 try:
-                    item = approvals.create(db, result["call_id"], agent["id"])
+                    item = approvals.create(
+                        db, result["call_id"], agent["id"], dashboard_session=dashboard_session
+                    )
                     result["approval_id"] = item["id"]
                 except AuthError as error:
                     db.execute(
@@ -234,10 +238,11 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                         "arguments_safe_json=NULL WHERE id=?",
                         (error.code, result["call_id"]),
                     )
-                    db.execute(
-                        "UPDATE audit_logs SET outcome='DENY',details_json=? WHERE call_id=?",
-                        (canonical_json({"reason": error.code}), result["call_id"]),
-                    )
+                    with allow_audit_mutation(db, "correction"):
+                        db.execute(
+                            "UPDATE audit_logs SET outcome='DENY',details_json=? WHERE call_id=?",
+                            (canonical_json({"reason": error.code}), result["call_id"]),
+                        )
                     result.update(decision="DENY", reason=error.code)
             if result["decision"] == "DENY":
                 record_denial(db, result["call_id"], result["reason"])

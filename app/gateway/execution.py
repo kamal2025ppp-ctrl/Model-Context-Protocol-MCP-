@@ -8,9 +8,9 @@ from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
 from app.discovery.definitions import canonical_json
 from app.gateway.context import require_unchanged
+from app.gateway.identity import gateway_agent, gateway_credential
 from app.inspection.responses import inspect_response
 from app.policy_engine.store import active_policy
-from app.services.agents import require_agent
 
 
 def settings(db):
@@ -81,8 +81,7 @@ def recover_interrupted(database):
 async def execute(request, admission, row, arguments, limits, started, policy, session_id):
     database = request.app.state.auth.database
     pool = request.app.state.stdio_pool
-    authorization = request.headers["authorization"]
-    credential = authorization.partition(" ")[2]
+    credential = gateway_credential(request)
     call_id = admission["call_id"]
     state, response, reason = "UNKNOWN", "ERROR", "EXECUTION_UNKNOWN"
     released = None
@@ -118,7 +117,7 @@ async def execute(request, admission, row, arguments, limits, started, policy, s
     with database.session(write=True) as db:
         if released is not None:
             try:
-                agent = require_agent(db, authorization)
+                agent = gateway_agent(db, request)
                 request.app.state.mcp_sessions.require(session_id, agent["id"], credential)
                 public_name = db.execute(
                     "SELECT tool_name FROM tool_calls WHERE id=?", (call_id,)

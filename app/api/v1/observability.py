@@ -6,7 +6,10 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import JSONResponse
 
 from app.audit import observability as logs
+from app.audit.integrity import verify
+from app.authentication.tokens import timestamp
 from app.authorization.permissions import authorized_session
+from app.discovery.definitions import canonical_json
 from app.models.states import Decision, EventSeverity, EventStatus, ExecutionStatus, ResponseStatus
 from app.schemas.observability import EventReview
 
@@ -243,6 +246,32 @@ def export(
         return JSONResponse(
             result, headers={"Content-Disposition": 'attachment; filename="sentinel-audit.json"'}
         )
+
+
+@router.post("/audit/integrity")
+def audit_integrity(request: Request) -> dict:
+    with authorized_session(request, "audit.read", write=True) as (db, _):
+        result = verify(db)
+        now = timestamp()
+        if (
+            result["status"] == "INVALID"
+            and not db.execute(
+                """SELECT 1 FROM security_events WHERE event_type='AUDIT_INTEGRITY_FAILED'
+            AND review_status<>'CLOSED' LIMIT 1"""
+            ).fetchone()
+        ):
+            db.execute(
+                """INSERT INTO security_events
+                (event_type,severity,details_json,review_status,created_at)
+                VALUES ('AUDIT_INTEGRITY_FAILED','HIGH',?,'OPEN',?)""",
+                (canonical_json({"reason": result["reason"]}), now),
+            )
+        return {
+            "status": result["status"],
+            "checked_entries": result["checked_entries"],
+            "checked_at": now,
+            "anchored": False,
+        }
 
 
 @router.get("/audit/{log_id}")

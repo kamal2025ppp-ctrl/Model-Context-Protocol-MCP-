@@ -54,6 +54,7 @@ def invalidate_server(db, server_id):
 
 def _view(row):
     item = dict(row)
+    item.pop("dashboard_session_id", None)
     if item["status"] in OPEN and item["expires_at"] <= timestamp():
         item["status"] = "EXPIRED"
     raw = item.pop("arguments_safe_json")
@@ -66,6 +67,26 @@ def detail(db, approval_id):
     if row is None:
         raise AuthError(404, "APPROVAL_NOT_FOUND")
     return _view(row)
+
+
+def requester_statuses(db, agent_id, dashboard_session, approval_ids):
+    """Expose only effective status of requests bound to this dashboard session."""
+    placeholders = ",".join("?" for _ in approval_ids)
+    rows = db.execute(
+        """SELECT a.id,a.status,a.expires_at FROM approval_requests a
+        JOIN tool_calls c ON c.id=a.call_id
+        WHERE c.agent_id=? AND a.dashboard_session_id=? AND a.id IN ("""
+        + placeholders
+        + ")",
+        (agent_id, dashboard_session, *approval_ids),
+    )
+    now = timestamp()
+    return {
+        row["id"]: (
+            "EXPIRED" if row["status"] in OPEN and row["expires_at"] <= now else row["status"]
+        )
+        for row in rows
+    }
 
 
 def list_requests(db, offset, limit, status=None, agent_id=None):
@@ -132,7 +153,7 @@ def stats(db):
     return counts
 
 
-def create(db, call_id, agent_id):
+def create(db, call_id, agent_id, *, dashboard_session=None):
     expire(db)
     row = db.execute(
         "SELECT value_json FROM system_settings WHERE key='approval_ttl_seconds'"
@@ -149,28 +170,50 @@ def create(db, call_id, agent_id):
         raise AuthError(429, "APPROVAL_LIMIT")
     approval_id = str(uuid4())
     db.execute(
-        """INSERT INTO approval_requests (id,call_id,status,created_at,expires_at)
-        VALUES (?,?,'PENDING',?,?)""",
-        (approval_id, call_id, timestamp(), timestamp(ttl)),
+        """INSERT INTO approval_requests (id,call_id,status,created_at,expires_at,dashboard_session_id)
+        VALUES (?,?,'PENDING',?,?,?)""",
+        (approval_id, call_id, timestamp(), timestamp(ttl), dashboard_session),
     )
-    _audit(db, approval_id, call_id, "APPROVAL_REQUESTED", agent=agent_id)
+    actor = None
+    if dashboard_session is not None:
+        actor = db.execute(
+            "SELECT user_id FROM admin_sessions WHERE id=?", (dashboard_session,)
+        ).fetchone()[0]
+    _audit(db, approval_id, call_id, "APPROVAL_REQUESTED", actor=actor, agent=agent_id)
     return detail(db, approval_id)
 
 
+def _binding(db, approval_id):
+    return db.execute(
+        "SELECT dashboard_session_id FROM approval_requests WHERE id=?", (approval_id,)
+    ).fetchone()[0]
+
+
 def _current(db, item):
+    session_id = _binding(db, item["id"])
     # A reviewed approval cannot revive a disabled identity, retired policy or tool.
     row = db.execute(
         """SELECT 1 FROM agents a JOIN users u ON u.id=a.owner_id
         JOIN tool_definitions d ON d.id=?
         JOIN tools t ON t.id=d.tool_id JOIN mcp_servers s ON s.id=t.server_id
         JOIN security_policies p ON p.id=?
-        WHERE a.id=? AND a.is_active=1 AND u.is_active=1 AND a.expires_at>?
+        WHERE a.id=? AND a.is_active=1 AND u.is_active=1
+        AND ((? IS NULL AND a.expires_at>?) OR EXISTS (
+            SELECT 1 FROM admin_sessions b JOIN roles r ON r.id=u.role_id
+            JOIN role_permissions rp ON rp.role_id=r.id
+            JOIN permissions grant_code ON grant_code.id=rp.permission_id
+            WHERE b.id=? AND b.user_id=a.owner_id AND b.revoked_at IS NULL
+            AND b.expires_at>? AND r.code='SYSTEM_ADMIN' AND grant_code.code='agents.manage'
+        ))
         AND t.public_name=? AND t.status='ACTIVE' AND s.is_enabled=1
         AND d.review_status='APPROVED' AND p.status='ACTIVE'""",
         (
             item["definition_id"],
             item["policy_id"],
             item["agent_id"],
+            session_id,
+            timestamp(),
+            session_id,
             timestamp(),
             item["tool_name"],
         ),
@@ -188,6 +231,8 @@ def review(db, actor, approval_id, note, target):
     allowed = ("APPROVED",) if target == "INVALIDATED" else ("PENDING",)
     if item["status"] not in allowed:
         raise AuthError(409, "APPROVAL_NOT_REVIEWABLE")
+    if target == "APPROVED" and actor == item["owner_id"]:
+        raise AuthError(403, "SELF_APPROVAL_FORBIDDEN")
     if target == "APPROVED" and (
         item["decision"] != "REQUIRE_APPROVAL"
         or item["execution_status"] != "NOT_SENT"
@@ -205,7 +250,7 @@ def review(db, actor, approval_id, note, target):
     return detail(db, approval_id)
 
 
-def consume(db, approval_id, context):
+def consume(db, approval_id, context, *, dashboard_session=None):
     """Only call from a transaction after a fresh REQUIRE_APPROVAL policy decision."""
     try:
         item = detail(db, approval_id)
@@ -223,7 +268,8 @@ def consume(db, approval_id, context):
         "action",
     }
     if (
-        set(context) != required
+        _binding(db, approval_id) != dashboard_session
+        or set(context) != required
         or item["decision"] != "REQUIRE_APPROVAL"
         or item["execution_status"] != "NOT_SENT"
         or not _current(db, item)

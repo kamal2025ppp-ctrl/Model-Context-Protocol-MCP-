@@ -8,7 +8,7 @@ from app.authentication.errors import AuthError
 def require_origin(request: Request) -> None:
     origin = request.headers.get("origin")
     expected = request.app.state.origin
-    if origin == expected:
+    if origin == expected and len(request.headers.getlist("origin")) == 1:
         return
 
     # GitHub's forwarding proxy may rewrite a same-origin browser request's

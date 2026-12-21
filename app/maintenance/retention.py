@@ -1,6 +1,7 @@
 """Bounded explicit retention batches; never purge unresolved security evidence."""
 
 from app.approvals.store import expire
+from app.audit.integrity import allow_audit_mutation
 from app.authentication.tokens import timestamp
 from app.discovery.definitions import canonical_json
 from app.maintenance.settings import read_value
@@ -41,7 +42,10 @@ def candidates(db):
         row[0]
         for row in db.execute(
             """SELECT id FROM admin_sessions WHERE expires_at<? AND id<
-            (SELECT max(id) FROM admin_sessions) ORDER BY id LIMIT ?""",
+            (SELECT max(id) FROM admin_sessions)
+            AND NOT EXISTS (SELECT 1 FROM approval_requests a
+                WHERE a.dashboard_session_id=admin_sessions.id)
+            ORDER BY id LIMIT ?""",
             (sessions, BATCH),
         )
     ]
@@ -83,20 +87,21 @@ def run(db, actor):
     expired = expire(db)
     items = candidates(db)
     result = {"expired_approvals": expired}
-    for key, table in (
-        ("sessions", "admin_sessions"),
-        ("events", "security_events"),
-        ("audit", "audit_logs"),
-    ):
-        result[key] = sum(
-            db.execute(f"DELETE FROM {table} WHERE id=?", (identifier,)).rowcount
-            for identifier in items[key]
-        )
-    # Child records must be removed first, respecting existing RESTRICT constraints.
-    for call_id in items["calls"]:
-        for table in ("approval_requests", "security_events", "audit_logs"):
-            db.execute(f"DELETE FROM {table} WHERE call_id=?", (call_id,))
-        db.execute("DELETE FROM tool_calls WHERE id=?", (call_id,))
+    with allow_audit_mutation(db, "retention"):
+        for key, table in (
+            ("sessions", "admin_sessions"),
+            ("events", "security_events"),
+            ("audit", "audit_logs"),
+        ):
+            result[key] = sum(
+                db.execute(f"DELETE FROM {table} WHERE id=?", (identifier,)).rowcount
+                for identifier in items[key]
+            )
+        # Child records must be removed first, respecting existing RESTRICT constraints.
+        for call_id in items["calls"]:
+            for table in ("approval_requests", "security_events", "audit_logs"):
+                db.execute(f"DELETE FROM {table} WHERE call_id=?", (call_id,))
+            db.execute("DELETE FROM tool_calls WHERE id=?", (call_id,))
     result["calls"] = len(items["calls"])
     db.execute(
         """INSERT INTO audit_logs(user_id,event_code,outcome,details_json,created_at)

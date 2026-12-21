@@ -21,6 +21,14 @@
   <h1 data-i="title"></h1><p data-i="intro"></p>
   <label for="key" data-i="key"></label>
   <input id="key" type="password" dir="ltr" required maxlength="512" autocomplete="off" spellcheck="false">
+  <select id="agent" hidden disabled required></select>
+  <div id="model-choice" hidden>
+   <label for="model" data-i="modelLabel"></label>
+   <select id="model">
+    <option value="simulation" data-i="simulation"></option>
+    <option value="ollama">Qwen3 4B · Ollama</option>
+   </select>
+  </div>
   <button class="primary" data-i="connect"></button>
   <p id="error" role="alert"></p>
   <footer data-i="privacy"></footer>
