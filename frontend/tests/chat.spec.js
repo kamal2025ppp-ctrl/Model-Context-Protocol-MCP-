@@ -189,6 +189,15 @@ test('Qwen mode previews an untrusted proposal before the live gateway decides',
   await expect(frame.locator('#messages')).not.toContainText(secret)
   await expect(frame.locator('#history')).not.toContainText(secret)
   await expect(frame.locator('#prompt')).toHaveValue('')
+  for (const state of ['dlpBlocked', 'modelCooldown']) {
+    const count = await frame.locator('article').count()
+    await frame.locator('#prompt').fill(secret)
+    await frame.locator('#composer button').click()
+    await expect(frame.locator('article')).toHaveCount(count + 1)
+    await expect(frame.locator('article').last()).toHaveAttribute('data-state',state)
+  }
+  await expect(frame.locator('#messages')).not.toContainText(secret)
+  await expect(frame.locator('#history')).not.toContainText(secret)
   let requested = 0
   await page.route('**/api/v1/chat/*/plan', async route => {
     expect(route.request().postDataJSON()).toEqual({prompt:'Read record F003'})
