@@ -10,7 +10,7 @@ from mcp.types import InitializeResult, ServerCapabilities
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
 from app.discovery.definitions import NAME
-from app.gateway.identity import gateway_agent, gateway_credential
+from app.gateway.identity import gateway_agent, gateway_credential, security_header
 from app.gateway.messages import MAX_BYTES, RpcError, decode, error_response, result
 from app.gateway.preflight import admit
 from app.gateway.visibility import visible_tools
@@ -20,7 +20,7 @@ router = APIRouter(tags=["MCP gateway"])
 
 
 def _identity(request):
-    origin = request.headers.get("origin")
+    origin = security_header(request, "origin", 403, "ORIGIN_INVALID")
     if not hasattr(request.state, "dashboard_agent") and origin not in (
         None,
         request.app.state.origin,
