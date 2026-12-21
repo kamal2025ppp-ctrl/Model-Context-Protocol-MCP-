@@ -1,9 +1,11 @@
 """Approval lifecycle and atomic single-use integration regressions."""
 
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from uuid import uuid4
 
 import pytest
+from fastapi.testclient import TestClient
 
 from app.approvals import store
 from app.authentication.errors import AuthError
@@ -12,6 +14,7 @@ from app.database.manager import Database
 from app.discovery import store as discovery
 from app.discovery.definitions import fingerprint, inspect_definition
 from app.maintenance import retention
+from app.main import create_app
 from app.policy_engine import store as policies
 from app.schemas.discovery import Approve
 from app.services import agents
@@ -230,3 +233,94 @@ def test_dashboard_approval_requires_original_live_session(client, auth_db, pend
     assert first not in retention.candidates(db)["sessions"]
     db.execute("DELETE FROM approval_requests WHERE id=?", (key,))
     assert first in retention.candidates(db)["sessions"]
+
+
+def test_requester_status_is_read_only_and_session_bound(auth_path, pending):
+    item, context, _, _ = pending
+    database = Database(auth_path)
+    app = create_app(auth_path, ORIGIN, demo_mode=True)
+    base = f"{PREFIX}/chat/{context['agent_id']}"
+    status = base + "/approval-status"
+
+    def connect(client):
+        login = client.post(
+            PREFIX + "/auth/login",
+            headers={"Origin": ORIGIN},
+            json={"username": "admin", "password": PASSWORD},
+        )
+        assert login.status_code == 200
+        headers = {
+            "Origin": ORIGIN,
+            "X-CSRF-Token": client.cookies["sentinel_csrf"],
+            "Accept": "application/json, text/event-stream",
+            "MCP-Protocol-Version": "2025-11-25",
+        }
+        init = client.post(
+            base + "/mcp",
+            headers=headers,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": {"name": "test", "version": "1"},
+                },
+            },
+        )
+        assert init.status_code == 200
+        headers["Mcp-Session-Id"] = init.headers["Mcp-Session-Id"]
+        initialized = client.post(
+            base + "/mcp",
+            headers=headers,
+            json={"jsonrpc": "2.0", "method": "notifications/initialized"},
+        )
+        assert initialized.status_code == 202
+        return headers
+
+    # The fixture is already initialized; no tool server is needed for status reads.
+    with closing(TestClient(app, base_url=ORIGIN)) as first:
+        headers = connect(first)
+        with database.session(write=True) as db:
+            session = db.execute("SELECT id FROM admin_sessions").fetchone()[0]
+            db.execute("DELETE FROM approval_requests WHERE id=?", (item["id"],))
+            bound = store.create(
+                db, item["call_id"], context["agent_id"], dashboard_session=session
+            )
+            key = bound["id"]
+        body = {"ids": [key, str(uuid4())]}
+        assert first.post(status, headers=headers, json=body).json() == {
+            "statuses": {key: "PENDING"}
+        }
+        assert first.post(status, headers=headers, json={"ids": [key] * 17}).status_code == 422
+        assert first.post(status, headers=headers, json={"ids": []}).status_code == 422
+        assert first.post(status, headers=headers, json={"ids": ["bad"]}).status_code == 422
+        bad_csrf = first.post(status, headers={**headers, "X-CSRF-Token": "bad"}, json=body)
+        assert bad_csrf.status_code == 403
+        with closing(TestClient(app, base_url=ORIGIN)) as second:
+            other = connect(second)
+            assert second.post(status, headers=other, json=body).json() == {"statuses": {}}
+            wrong_session = second.post(
+                status, headers={**other, "Mcp-Session-Id": headers["Mcp-Session-Id"]}, json=body
+            )
+            assert wrong_session.status_code == 404
+        with database.session(write=True) as db:
+            store.review(db, reviewer(db), key, "Verified", "APPROVED")
+        assert first.post(status, headers=headers, json=body).json() == {
+            "statuses": {key: "APPROVED"}
+        }
+        with database.session(write=True) as db:
+            assert store.detail(db, key)["status"] == "APPROVED"
+            db.execute("UPDATE approval_requests SET expires_at=? WHERE id=?", (timestamp(-1), key))
+        assert first.post(status, headers=headers, json=body).json() == {
+            "statuses": {key: "EXPIRED"}
+        }
+        with database.session() as db:
+            assert (
+                db.execute("SELECT status FROM approval_requests WHERE id=?", (key,)).fetchone()[0]
+                == "APPROVED"
+            )
+            assert db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] == 1
+        assert first.post(PREFIX + "/auth/logout", headers=headers).status_code in {200, 204}
+        assert first.post(status, headers=headers, json=body).status_code == 401

@@ -69,6 +69,26 @@ def detail(db, approval_id):
     return _view(row)
 
 
+def requester_statuses(db, agent_id, dashboard_session, approval_ids):
+    """Expose only effective status of requests bound to this dashboard session."""
+    placeholders = ",".join("?" for _ in approval_ids)
+    rows = db.execute(
+        """SELECT a.id,a.status,a.expires_at FROM approval_requests a
+        JOIN tool_calls c ON c.id=a.call_id
+        WHERE c.agent_id=? AND a.dashboard_session_id=? AND a.id IN ("""
+        + placeholders
+        + ")",
+        (agent_id, dashboard_session, *approval_ids),
+    )
+    now = timestamp()
+    return {
+        row["id"]: (
+            "EXPIRED" if row["status"] in OPEN and row["expires_at"] <= now else row["status"]
+        )
+        for row in rows
+    }
+
+
 def list_requests(db, offset, limit, status=None, agent_id=None):
     # The read path exposes effective expiry without mutating historical rows.
     effective = (

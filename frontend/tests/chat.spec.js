@@ -88,9 +88,11 @@ test('local chat through MCP, policy denial and separate human review', async ({
 test('dashboard chat delegates only owned agents and preserves the session on minimize', async ({page}) => {
   await login(page, 'demo-admin')
   const requests = []
+  let calls = 0
   page.on('request', request => {
     if (request.url().includes('/chat/') && request.url().endsWith('/mcp')) {
       requests.push(request.headers().authorization !== undefined)
+      if (request.method() === 'POST' && request.postDataJSON()?.method === 'tools/call') calls++
     }
   })
   const frame = page.frameLocator('iframe[src*="dashboard=1"]')
@@ -122,9 +124,29 @@ test('dashboard chat delegates only owned agents and preserves the session on mi
   const update = frame.locator('article').last()
   await expect(update).toHaveAttribute('data-state','waiting')
   const approval = await update.locator('.approval').innerText()
+  await expect(update.locator('button')).toHaveCount(0)
+  const beforeReview = calls
+  await reviewer.bringToFront()
+  await reviewer.goto('/ui/#/review-notifications')
+  await expect(reviewer.locator('.reviewer-queue')).toBeVisible()
+  await expect(reviewer.locator('.reviewer-queue tbody')).toContainText(/update_record|Update record/i)
   await post(reviewer,'/approvals/' + approval + '/approve',{note:'Reviewed in a separate tab'})
+  await page.bringToFront()
+  await expect(update).toHaveAttribute('data-state','approved',{timeout:15000})
+  expect(calls).toBe(beforeReview)
   await update.locator('button').click()
   await expect(frame.locator('article').last()).toHaveAttribute('data-state','allowed')
+  await expect(update.locator('button')).toHaveCount(0)
+  expect(calls).toBe(beforeReview + 1)
+  await frame.locator('#suggestions button').nth(2).click()
+  await frame.locator('#composer button').click()
+  const rejected = frame.locator('article').last()
+  await expect(rejected).toHaveAttribute('data-state','waiting')
+  const rejection = await rejected.locator('.approval').innerText()
+  await post(reviewer,'/approvals/' + rejection + '/reject',{note:'Rejected in separate tab'})
+  await expect(rejected).toHaveAttribute('data-state','rejected',{timeout:15000})
+  await expect(rejected.locator('button')).toHaveCount(0)
+  expect(calls).toBe(beforeReview + 2)
   expect(requests.length).toBeGreaterThanOrEqual(5)
   expect(requests.every(hasBearer => !hasBearer)).toBeTruthy()
   const endpoint = '/api/v1/chat/' + id + '/mcp'

@@ -1,11 +1,14 @@
 """Owner-scoped chat for the isolated demo, using the same MCP transport and policies."""
 
+from uuid import UUID
+
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_agent.contracts import AgentError, decode
 from ai_agent.engine import catalog
 from ai_agent.ollama import OllamaPlanner
+from app.approvals import store as approvals
 from app.authentication.browser_context import csrf_cookie
 from app.authentication.errors import AuthError
 from app.authorization.permissions import authorized_session
@@ -44,18 +47,44 @@ class Prompt(BaseModel):
     prompt: str = Field(min_length=1, max_length=1000)
 
 
-def require_chat_session(request):
-    database = request.app.state.auth.database
-    with database.session() as db:
-        agent = gateway_agent(db, request)
-        if request.headers.get("mcp-protocol-version") != PROTOCOL:
-            raise AuthError(400, "PROTOCOL_VERSION_INVALID")
-        session = request.app.state.mcp_sessions.require(
-            request.headers.get("mcp-session-id"), agent["id"], gateway_credential(request)
-        )
-        if not session.initialized:
-            raise AuthError(403, "SESSION_NOT_INITIALIZED")
+def _require_chat_session(db, request):
+    agent = gateway_agent(db, request)
+    if request.headers.get("mcp-protocol-version") != PROTOCOL:
+        raise AuthError(400, "PROTOCOL_VERSION_INVALID")
+    session = request.app.state.mcp_sessions.require(
+        request.headers.get("mcp-session-id"), agent["id"], gateway_credential(request)
+    )
+    if not session.initialized:
+        raise AuthError(403, "SESSION_NOT_INITIALIZED")
     return agent
+
+
+def require_chat_session(request):
+    with request.app.state.auth.database.session() as db:
+        return _require_chat_session(db, request)
+
+
+class ApprovalPoll(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    ids: list[UUID] = Field(min_length=1, max_length=approvals.MAX_PENDING_PER_AGENT)
+
+
+@router.post("/{agent_id}/approval-status")
+async def approval_status(request: Request, agent_id: int, body: ApprovalPoll):
+    """Read statuses only; no review information, arguments or execution privileges."""
+    if not 0 < agent_id < 2**63:
+        raise AuthError(404, "CHAT_AGENT_UNAVAILABLE")
+    request.state.dashboard_agent = agent_id
+    state = request.app.state
+    state.rate_guard.ingress()
+    with state.auth.database.session() as db:
+        agent = _require_chat_session(db, request)
+        state.rate_guard.agent(agent["id"])
+        return {
+            "statuses": approvals.requester_statuses(
+                db, agent["id"], request.state.dashboard_session_id, [str(i) for i in body.ids]
+            )
+        }
 
 
 @router.post("/{agent_id}/plan")

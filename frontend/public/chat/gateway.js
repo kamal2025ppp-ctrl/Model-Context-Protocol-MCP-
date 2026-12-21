@@ -83,6 +83,18 @@ export class Gateway {
     return response.json()
   }
 
+  async approvalStatuses(ids) {
+    if (!this.#sid || !this.#context) throw new Error('session')
+    const response = await fetch(this.#url.replace(/mcp$/, 'approval-status'), {
+      method: 'POST', headers: this.#headers(), redirect: 'error', cache: 'no-store',
+      signal: AbortSignal.timeout(10000), body: JSON.stringify({ids})
+    })
+    if (!response.ok) throw new Error('approval status')
+    const {statuses} = await response.json()
+    if (!statuses || typeof statuses !== 'object' || Array.isArray(statuses)) throw new Error('status')
+    return statuses
+  }
+
   call(plan, approval) {
     const params = { name: plan.name, arguments: plan.args }
     if (approval) params._meta = { sentinelApprovalId: approval }
@@ -120,8 +132,11 @@ export function interpret(result) {
   const reason = result.content?.[0]?.text
   switch (meta.sentinelDecision) {
     case 'DENY':
-      return { id, state: reason === 'APPROVAL_PENDING' ? 'pending' :
-        reason === 'APPROVAL_REJECTED' ? 'rejected' : 'denied' }
+      return { id, state: new Map([
+        ['APPROVAL_PENDING', 'pending'], ['APPROVAL_REJECTED', 'rejected'],
+        ['APPROVAL_EXPIRED', 'expired'], ['APPROVAL_INVALIDATED', 'invalidated'],
+        ['APPROVAL_CONSUMED', 'consumed']
+      ]).get(reason) || 'denied' }
     case 'REQUIRE_APPROVAL': {
       const approval = meta.sentinelApprovalId
       return typeof approval === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(approval)

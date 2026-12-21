@@ -40,3 +40,27 @@ on each page load, requiring another sign-in. Use independent browser profiles
 for isolation from other people or untrusted same-origin scripts: tab contexts
 are not a security boundary against XSS or a person with access to the browser.
 The approval state machine and provider integration are unchanged by this phase.
+
+## Human approval status synchronization (phase 2)
+
+Embedded dashboard chat polls pending or approved requests every three seconds
+while visible and idle. The status-only POST chat/{agent_id}/approval-status
+accepts at most 16 approval UUIDs. It requires the original live dashboard
+session, owned active agent, initialized MCP session, exact origin and CSRF.
+Unrelated or unknown IDs are omitted. It returns only effective status, never
+review notes, user information, arguments, results or credentials. It does not
+invoke the model or execute tools, refresh expiry, consume or grant approvals.
+
+The reviewer queue updates every five seconds while visible. Returning to a
+review tab also refreshes its queue or approval detail. The requester sees the
+decision without refreshing or signing out. Resume is offered only after an
+approved status and remains an explicit user action. The existing gateway
+revalidates the policy, identity, original request and single-use approval at
+dispatch; a displayed status is not an execution authorization. On a status
+lookup failure the embedded chat hides Resume until it can verify again.
+A consumed approval is not proof of successful tool execution.
+
+This synchronization covers the embedded demo chat. The standalone bearer-
+authenticated demo chat retains its explicit manual retry flow. Requests and
+chat history still live in page memory; a reload, agent switch, logout or session
+expiry is not a way to transfer a request to a new identity.
