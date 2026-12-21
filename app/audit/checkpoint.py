@@ -45,8 +45,10 @@ def read_checkpoint(path, key):
         raise ValueError("Invalid checkpoint")
     for name in ("genesis", "chain_hash", "mac"):
         value = envelope[name]
-        if not isinstance(value, str) or len(value) != 64 or any(
-            char not in "0123456789abcdef" for char in value
+        if (
+            not isinstance(value, str)
+            or len(value) != 64
+            or any(char not in "0123456789abcdef" for char in value)
         ):
             raise ValueError("Invalid checkpoint")
     actual = envelope.pop("mac")

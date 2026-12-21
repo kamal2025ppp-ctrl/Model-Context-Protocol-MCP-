@@ -253,10 +253,13 @@ def audit_integrity(request: Request) -> dict:
     with authorized_session(request, "audit.read", write=True) as (db, _):
         result = verify(db)
         now = timestamp()
-        if result["status"] == "INVALID" and not db.execute(
-            """SELECT 1 FROM security_events WHERE event_type='AUDIT_INTEGRITY_FAILED'
+        if (
+            result["status"] == "INVALID"
+            and not db.execute(
+                """SELECT 1 FROM security_events WHERE event_type='AUDIT_INTEGRITY_FAILED'
             AND review_status<>'CLOSED' LIMIT 1"""
-        ).fetchone():
+            ).fetchone()
+        ):
             db.execute(
                 """INSERT INTO security_events
                 (event_type,severity,details_json,review_status,created_at)
