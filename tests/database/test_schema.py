@@ -36,6 +36,7 @@ FIELDS = {
     "audit_logs": (
         "id user_id agent_id call_id event_code object_ref outcome details_json created_at"
     ),
+    "audit_chain": "seq audit_id operation row_hash previous_hash chain_hash",
     "system_settings": "key value_json updated_by updated_at",
 }
 

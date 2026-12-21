@@ -5,14 +5,24 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+from app.audit.integrity import AuditConnection, digest
+
 BUSY_TIMEOUT_MS = 5000
 
 
 def connect(path: str | Path) -> sqlite3.Connection:
     """Open a disk database with enforced foreign keys; callers own the connection."""
-    db = sqlite3.connect(Path(path), timeout=BUSY_TIMEOUT_MS / 1000, isolation_level=None)
+    db = sqlite3.connect(
+        Path(path),
+        timeout=BUSY_TIMEOUT_MS / 1000,
+        isolation_level=None,
+        factory=AuditConnection,
+    )
     try:
         db.row_factory = sqlite3.Row
+        db.create_function("audit_digest", -1, digest, deterministic=True)
+        db.create_function("audit_mutation", 0, lambda: db.audit_mutation)
+        db.execute("PRAGMA recursive_triggers = ON")
         db.execute("PRAGMA foreign_keys = ON")
         db.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
         db.execute("PRAGMA synchronous = FULL")

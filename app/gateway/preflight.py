@@ -6,6 +6,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from app.approvals import store as approvals
+from app.audit.integrity import allow_audit_mutation
 from app.audit.observability import record_denial
 from app.authentication.errors import AuthError
 from app.authentication.tokens import timestamp
@@ -237,10 +238,11 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                         "arguments_safe_json=NULL WHERE id=?",
                         (error.code, result["call_id"]),
                     )
-                    db.execute(
-                        "UPDATE audit_logs SET outcome='DENY',details_json=? WHERE call_id=?",
-                        (canonical_json({"reason": error.code}), result["call_id"]),
-                    )
+                    with allow_audit_mutation(db, "correction"):
+                        db.execute(
+                            "UPDATE audit_logs SET outcome='DENY',details_json=? WHERE call_id=?",
+                            (canonical_json({"reason": error.code}), result["call_id"]),
+                        )
                     result.update(decision="DENY", reason=error.code)
             if result["decision"] == "DENY":
                 record_denial(db, result["call_id"], result["reason"])
