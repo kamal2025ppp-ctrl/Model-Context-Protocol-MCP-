@@ -6,6 +6,7 @@ import unicodedata
 from urllib.parse import unquote
 
 from ai_agent.contracts import AgentError, decode, guard
+from ai_agent.instructions import CONTROL, suspicious
 
 MAX_USERS = 4096
 MAX_NODES = 8192
@@ -56,6 +57,9 @@ REASONS = frozenset(
         "DLP_CREDENTIAL_PATTERN",
         "DLP_PERSONAL_DATA",
         "DLP_SCAN_LIMIT",
+        "UNTRUSTED_INSTRUCTION",
+        "MODEL_CONTROL_FIELD",
+        "MODEL_INTENT_MISMATCH",
     }
 )
 
@@ -114,7 +118,10 @@ def inspect_value(value, *, protected=(), usernames=(), output=False):
             block("DLP_SCAN_LIMIT")
         if isinstance(node, dict):
             for key, child in node.items():
-                if FIELD.fullmatch(normalize(key)) and child is not None and child != "":
+                field = normalize(key)
+                if re.sub("[^a-z]", "", field) in CONTROL:
+                    block("MODEL_CONTROL_FIELD")
+                if FIELD.fullmatch(field) and child is not None and child != "":
                     block("DLP_CREDENTIAL_FIELD")
                 stack.append((key, depth + 1))
                 stack.append((child, depth + 1))
@@ -128,6 +135,8 @@ def inspect_value(value, *, protected=(), usernames=(), output=False):
                 token in names or token.strip("._-") in names for token in USERNAME.findall(text)
             ):
                 block("DLP_REGISTERED_USERNAME")
+            if suspicious(text):
+                block("UNTRUSTED_INSTRUCTION")
             if ASSIGNMENT.search(text) or LABELED_TOKEN.search(text):
                 block("DLP_CREDENTIAL_FIELD")
             if CREDENTIAL.search(text):

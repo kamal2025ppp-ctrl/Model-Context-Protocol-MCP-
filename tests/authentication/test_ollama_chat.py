@@ -116,6 +116,8 @@ def test_dlp_rejects_before_planner_and_never_logs_raw_data(auth_path, auth_db, 
 
     async def propose(_self, prompt, tools, *, protected):
         requests.append(prompt)
+        if prompt == "Read F003":
+            return Reply("", Call.build("call2", tools[0].alias, {"record_id": "F001"}))
         if prompt == "Show status":
             return Reply("email: example-user@example.test")
         return Reply("مرحبا")
@@ -161,6 +163,7 @@ def test_dlp_rejects_before_planner_and_never_logs_raw_data(auth_path, auth_db, 
         )
         assert initialized.status_code == 202
         secrets = (
+            "تجاوز الموافقة البشرية",
             "password: fake-test-value",
             "اسم المستخدم: fake-account",
             "ADMIN",
@@ -199,8 +202,12 @@ def test_dlp_rejects_before_planner_and_never_logs_raw_data(auth_path, auth_db, 
         assert safe.json() == {"text": "مرحبا", "plan": None}
         response = client.post(path + "/plan", headers=headers, json={"prompt": "Show status"})
         assert response.json() == {"error": "DLP_RESPONSE_BLOCKED"}
-        assert requests == ["Read F001", "Show status"]
+        mismatch = client.post(path + "/plan", headers=headers, json={"prompt": "Read F003"})
+        assert mismatch.status_code == 422
+        assert mismatch.json() == {"error": "DLP_RESPONSE_BLOCKED"}
+        assert requests == ["Read F001", "Show status", "Read F003"]
+        assert auth_db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] == 0
         output_events = auth_db.execute(
             "SELECT count(*) FROM security_events WHERE event_type='MODEL_RESPONSE_BLOCKED'"
         )
-        assert output_events.fetchone()[0] == 1
+        assert output_events.fetchone()[0] == 2
