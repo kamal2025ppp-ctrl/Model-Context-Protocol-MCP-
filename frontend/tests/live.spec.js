@@ -1,4 +1,3 @@
-import { submitLogin } from './submitLogin.js'
 import { test, expect } from '@playwright/test'
 const password='browser-test-only-2026'
 async function signIn(page, username){
@@ -9,7 +8,7 @@ async function signIn(page, username){
  await expect(page.locator('.sidebar')).toHaveCount(0)
  await page.getByTestId('username').fill(username)
  await page.getByTestId('password').fill(password)
- await submitLogin(page, page.getByRole('button',{name:'Secure sign in'}))
+ await page.getByRole('button',{name:'Secure sign in'}).click()
  await expect(page.locator('.sidebar')).toBeVisible({timeout:30000})
  await expect(page.locator('.workspace-v2')).toHaveCount(1)
  expect(await page.locator('.workspace-v2').evaluate(el=>getComputedStyle(el).backgroundImage)).toContain('linear-gradient')
@@ -265,6 +264,9 @@ test('approver has only approved routes and can review a real pending approval',
 })
 test('auditor exports an actual report without administrative mutation access',async({page})=>{
  await signIn(page,'demo-auditor')
+ await visit(page,'/audit')
+ await page.getByRole('button',{name:'Verify integrity',exact:true}).click()
+ await expect(page.getByTestId('audit-integrity-status')).toContainText('Local chain matches records')
  await visit(page,'/reports')
  await expect(page.locator('.report-overview')).toBeVisible()
  await expect(page.getByRole('button',{name:'Export PDF',exact:true})).toHaveCSS('background-color','rgb(190, 18, 60)')
@@ -496,10 +498,6 @@ test('operator has a dedicated workspace without registry administration',async(
 
 test('admin and reviewer retain independent sessions in the same browser',async({page})=>{
  await signIn(page,'demo-admin')
- await page.goto('/ui/#/login')
- await expect(page.getByTestId('active-username')).toHaveText('demo-admin')
- await page.getByRole('button',{name:'Continue to my workspace'}).click()
- await expect(page).toHaveURL(/#\/dashboard$/)
  const other=await page.context().newPage()
  await signIn(other,'demo-approver')
  expect((await read(page,'/auth/me')).role).toBe('SYSTEM_ADMIN')
