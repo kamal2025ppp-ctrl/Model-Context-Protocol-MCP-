@@ -112,9 +112,14 @@ async def plan(request: Request, agent_id: int, body: Prompt):
     def check(value, *, output=False):
         with state.auth.database.session() as db:
             _require_chat_session(db, request)
+            if not output:
+                delay = model_dlp.retry_after(db, agent["owner_id"])
+                if delay:
+                    raise AuthError(429, "MODEL_COOLDOWN", retry_after=delay)
             usernames = model_dlp.registered_usernames(db)
             dlp_guard(value, local_protected, usernames=usernames, output=output)
 
+    user_input = True
     try:
         # Refuse sensitive prompts before tool discovery, even if inference is disabled.
         check(body.prompt)
@@ -134,6 +139,7 @@ async def plan(request: Request, agent_id: int, body: Prompt):
                     ).fetchone()[0]
                 if await asyncio.to_thread(verify_password, body.prompt, encoded):
                     raise DLPError("DLP_KNOWN_SECRET")
+            user_input = False
             tools = catalog(await visible_tools(request))
             # Recheck the actual user data + reviewed metadata after asynchronous discovery.
             # The complete account list stays inside this process, never in a model request.
@@ -158,7 +164,9 @@ async def plan(request: Request, agent_id: int, body: Prompt):
             return result
     except DLPError as error:
         with state.auth.database.session(write=True) as db:
-            model_dlp.record_block(db, agent, error)
+            paused = model_dlp.record_block(db, agent, error, user_input=user_input)
+        if paused:
+            raise AuthError(429, "MODEL_COOLDOWN", retry_after=paused) from None
         # A generic rejection avoids exposing the precise matching rule to chat users.
         code = "DLP_RESPONSE_BLOCKED" if error.output else "DLP_BLOCKED"
         raise AuthError(422, code) from None

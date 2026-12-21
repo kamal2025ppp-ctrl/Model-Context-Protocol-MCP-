@@ -13,6 +13,7 @@ const copy = {
   privateMessage: ['محتوى غير محفوظ', 'Content not retained'],
   dlpBlocked: ['حُجبت الرسالة قبل إرسالها إلى النموذج لأسباب أمنية. أعد صياغتها دون بيانات حساسة أو أوامر لتجاوز الصلاحيات.', 'Message blocked before reaching the model for security reasons. Remove sensitive data or policy overrides.'],
   dlpResponseBlocked: ['حُجب رد النموذج لأسباب أمنية. لطلب تعديل استخدم صيغة «عدّل السجل F002 إلى Demo update».', 'Model response blocked for security reasons. For changes use “Update record F002 to Demo update”.'],
+  modelCooldown: ['توقفت طلبات النموذج مؤقتًا بسبب تكرار الرسائل المحظورة. يمكنك المحاولة بعد {time}.', 'Model requests paused after repeated blocked messages. Retry after {time}.'],
   modelFailed: ['تعذر الحصول على رد من Ollama. تحقق من تشغيله محليًا وتنزيل qwen3:4b وتفعيل وضع Ollama في الخادم.', 'Ollama did not respond successfully. Check the local service, qwen3:4b and server opt-in.'],
   dashboard: ['لوحة التحكم ↗', 'Dashboard ↗'], exit: ['قطع الاتصال', 'Disconnect'],
   title: ['محادثة الأدوات', 'Tool chat'],
@@ -157,7 +158,10 @@ function render(preserveScroll = false) {
     article.dataset.state = turn.state
     add(article, 'p', turn.input).dir = 'auto'
     if (turn.plan) add(article, 'code', turn.plan.name + (turn.id != null ? '  /  #' + turn.id : '')).dir = 'ltr'
-    add(article, 'b', t(turn.state))
+    const status = turn.retryAt
+      ? t(turn.state).replace('{time}', new Date(turn.retryAt).toLocaleTimeString(lang ? 'en' : 'ar'))
+      : t(turn.state)
+    add(article, 'b', status)
     if (turn.output != null) add(article, 'pre', turn.output).dir = 'auto'
     if (turn.state === 'proposed') {
       add(article, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'auto'
@@ -268,8 +272,10 @@ async function askModel(input) {
     turn.input = input
   } catch (error) {
     turn.input = t('privateMessage')
+    if (error.message === 'MODEL_COOLDOWN') turn.retryAt = Date.now() + error.seconds * 1000
     turn.state = error.message === 'DLP_BLOCKED' ? 'dlpBlocked'
-      : error.message === 'DLP_RESPONSE_BLOCKED' ? 'dlpResponseBlocked' : 'modelFailed'
+      : error.message === 'DLP_RESPONSE_BLOCKED' ? 'dlpResponseBlocked'
+      : error.message === 'MODEL_COOLDOWN' ? 'modelCooldown' : 'modelFailed'
   }
   busy = false
   render()

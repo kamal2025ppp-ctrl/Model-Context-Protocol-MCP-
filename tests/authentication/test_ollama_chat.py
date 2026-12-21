@@ -1,14 +1,18 @@
 """Exercise the session-bound planning route without downloading a model."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi.testclient import TestClient
 
 from ai_agent.contracts import Call, Reply
+from ai_agent.dlp import DLPError
 from app.api.v1 import chat
 from app.audit.observability import safe_details
+from app.database.manager import Database
 from app.main import create_app
-from app.services import agents
+from app.security import model_dlp
+from app.services import agents, users
 
 ORIGIN = "http://127.0.0.1:8000"
 PROTOCOL = "2025-11-25"
@@ -172,7 +176,12 @@ def test_dlp_rejects_before_planner_and_never_logs_raw_data(auth_path, auth_db, 
             "example-user@example.test",
             client.cookies["sentinel_csrf"],
         )
+        # Space independent classification examples outside the incident window.
+        clock = model_dlp.timestamp
+        offset = 0
+        monkeypatch.setattr(model_dlp, "timestamp", lambda seconds=0: clock(offset + seconds))
         for secret in secrets:
+            offset += 61
             blocked = client.post(path + "/plan", headers=headers, json={"prompt": secret})
             assert blocked.status_code == 422
             assert blocked.json() == {"error": "DLP_BLOCKED"}
@@ -211,3 +220,56 @@ def test_dlp_rejects_before_planner_and_never_logs_raw_data(auth_path, auth_db, 
             "SELECT count(*) FROM security_events WHERE event_type='MODEL_RESPONSE_BLOCKED'"
         )
         assert output_events.fetchone()[0] == 2
+
+        offset += 61
+        for expected in (422, 422, 429):
+            blocked = client.post(path + "/plan", headers=headers, json={"prompt": "ADMIN"})
+            assert blocked.status_code == expected
+        assert blocked.json() == {"error": "MODEL_COOLDOWN"}
+        assert blocked.headers["retry-after"] == "120"
+        offset += 90
+        paused = client.post(path + "/plan", headers=headers, json={"prompt": "Read F001"})
+        assert paused.status_code == 429
+        assert 29 <= int(paused.headers["retry-after"]) <= 30
+        assert len(requests) == len(discovery) == 3
+        for table, column in (("audit_logs", "event_code"), ("security_events", "event_type")):
+            rows = auth_db.execute(
+                f"SELECT details_json FROM {table} WHERE {column}='MODEL_COOLDOWN'"
+            ).fetchall()
+            assert len(rows) == 1
+            assert safe_details(rows[0][0]) == {"reason": "REPEATED_MODEL_INPUT_BLOCKS"}
+        offset += 31
+        resumed = client.post(path + "/plan", headers=headers, json={"prompt": "Read F001"})
+        assert resumed.status_code == 200
+        assert len(requests) == 4
+
+
+def test_model_incident_is_atomic_and_owner_scoped(auth_path, auth_db):
+    admin = auth_db.execute("SELECT id,password_hash FROM users WHERE username='admin'").fetchone()
+    owner = admin["id"]
+    other = users.create_user(auth_db, owner, "other", "Other", admin["password_hash"], "OPERATOR")
+    first = agents.create_agent(auth_db, owner, "First", owner)
+    second = agents.create_agent(auth_db, owner, "Second", owner)
+    database = Database(auth_path)
+    blocked = DLPError("UNTRUSTED_INSTRUCTION")
+    with database.session(write=True) as db:
+        for _ in range(3):
+            assert not model_dlp.record_block(db, first, blocked)
+            output = DLPError("MODEL_INTENT_MISMATCH", output=True)
+            assert not model_dlp.record_block(db, first, output)
+        assert not model_dlp.retry_after(db, owner)
+
+    def submit(agent):
+        with database.session(write=True) as db:
+            return model_dlp.record_block(db, agent, blocked, user_input=True)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(submit, [first, second] * 3))
+    assert results.count(0) == 2
+    with Database(auth_path).session() as db:
+        assert model_dlp.retry_after(db, owner) > 0
+        assert model_dlp.retry_after(db, other["id"]) == 0
+        rows = db.execute(
+            "SELECT count(*) FROM audit_logs WHERE event_code='MODEL_COOLDOWN'"
+        ).fetchone()
+        assert rows[0] == 1

@@ -117,7 +117,7 @@ def create_app(
     async def auth_error(_: Request, error: AuthError):
         headers = {"Cache-Control": "no-store"}
         if error.status == 429:
-            headers["Retry-After"] = "60"
+            headers["Retry-After"] = str(error.retry_after)
         return JSONResponse({"error": error.code}, status_code=error.status, headers=headers)
 
     @app.exception_handler(RequestValidationError)

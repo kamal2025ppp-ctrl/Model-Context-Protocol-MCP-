@@ -82,6 +82,12 @@ export class Gateway {
     if (!response.ok) {
       let error
       try { error = (await response.json()).error } catch {}
+      if (response.status === 429 && error === 'MODEL_COOLDOWN') {
+        const delay = Number(response.headers.get('Retry-After'))
+        const paused = new Error(error)
+        paused.seconds = Number.isInteger(delay) && delay > 0 && delay <= 120 ? delay : 120
+        throw paused
+      }
       if (error === 'DLP_BLOCKED' || error === 'DLP_RESPONSE_BLOCKED') throw new Error(error)
       throw new Error('model')
     }
