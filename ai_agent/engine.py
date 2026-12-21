@@ -16,8 +16,8 @@ from ai_agent.contracts import (
     Tool,
     decode,
     encode,
-    guard,
 )
+from ai_agent.dlp import dlp_guard
 
 MAX_TOOLS = 64
 MAX_CALLS = 4
@@ -156,10 +156,10 @@ class Agent:
                     raise AgentError("EMPTY_PROMPT")
                 if len(prompt.encode("utf-8")) > MAX_TEXT:
                     raise AgentError("PROMPT_LIMIT")
-                guard(prompt, self._protected)
+                dlp_guard(prompt, self._protected)
                 self._prompt = prompt
                 self._tools = catalog(await self._gateway.list_tools())
-                guard(
+                dlp_guard(
                     [
                         {"name": t.name, "description": t.description, "schema": t.schema}
                         for t in self._tools
@@ -207,7 +207,7 @@ class Agent:
                 raise AgentError("INVALID_MODEL_REPLY")
             if len(reply.text.encode("utf-8")) > MAX_TEXT:
                 raise AgentError("INVALID_MODEL_REPLY")
-            guard(reply.text, self._protected)
+            dlp_guard(reply.text, self._protected)
             call = reply.call
             if call is None:
                 return self._finish("ANSWER", reply.text)
@@ -221,7 +221,7 @@ class Agent:
             if tool is None:
                 return self._finish("UNKNOWN_TOOL")
             args = decode(call.arguments)
-            guard(args, self._protected)
+            dlp_guard(args, self._protected)
             # Prevent repeating an identical operation (including differently ordered JSON keys).
             key = (tool.name, encode(args, MAX_ARGS))
             if key in self._seen or any(item.reply.call.id == call.id for item in self._history):
@@ -276,7 +276,7 @@ class Agent:
             return self._finish("UNKNOWN_EXECUTION", call_id=call_id)
         try:
             content = released(result)
-            guard(content, self._protected)
+            dlp_guard(content, self._protected)
         except AgentError:
             return self._finish("RESULT_NOT_RELEASED", call_id=call_id)
         self._history.append(Exchange(reply, content))

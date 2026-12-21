@@ -6,7 +6,7 @@ The dashboard offers an explicit Ollama mode for the isolated demo. The only mod
 
 The model receives one user's prompt and the gateway-filtered, reviewed tool descriptions and input schemas. It receives no tool-result contents or previous turns, account cookies, database connection, audit logs or approval authority. An explicitly requested operation produces a proposed tool call and arguments for user review. The actual call is separate, through the unchanged session-bound MCP endpoint. The user must send the proposal to the gateway; an OPA decision requiring approval still needs independent human review. The tool output is displayed to the user only. A normal textual answer is labeled as model-generated and may be inaccurate.
 
-This is a local-model experiment using synthetic data. The fixed loopback URL and application checks do not independently prove an arbitrary process listening on that port is trusted. Run only an authentic Ollama installation on an isolated host. If Codespaces is the host, inference occurs on that cloud-hosted VM, not on your personal PC. This feature is not an enterprise DLP solution or an external-provider privacy layer.
+This is a local-model experiment using synthetic data. The fixed loopback URL and application checks do not independently prove an arbitrary process listening on that port is trusted. Run only an authentic Ollama installation on an isolated host. If Codespaces is the host, inference occurs on that cloud-hosted VM, not on your personal PC. This feature is not an enterprise DLP solution or an external-provider privacy layer. See [the DLP scope and limitations](model-dlp.md) for the local pre-model filter.
 
 ## Run in the existing Codespace
 
