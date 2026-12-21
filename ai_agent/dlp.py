@@ -82,11 +82,17 @@ def normalize(value):
             break
         value = updated
     value = unicodedata.normalize("NFKC", value).casefold()
-    return "".join(
-        str(unicodedata.decimal(char)) if char.isdecimal() else char
-        for char in value
-        if unicodedata.category(char) not in {"Cf", "Mn"}
-    ).replace("ـ", "").replace("أ", "ا").replace("إ", "ا").replace("آ", "ا")
+    return (
+        "".join(
+            str(unicodedata.decimal(char)) if char.isdecimal() else char
+            for char in value
+            if unicodedata.category(char) not in {"Cf", "Mn"}
+        )
+        .replace("ـ", "")
+        .replace("أ", "ا")
+        .replace("إ", "ا")
+        .replace("آ", "ا")
+    )
 
 
 def inspect_value(value, *, protected=(), usernames=(), output=False):
