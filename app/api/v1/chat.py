@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai_agent.contracts import AgentError, decode
 from ai_agent.dlp import DLPError, dlp_guard
 from ai_agent.engine import catalog
+from ai_agent.instructions import matches_demo_request
 from ai_agent.ollama import OllamaPlanner
 from app.approvals import store as approvals
 from app.authentication.browser_context import csrf_cookie
@@ -149,10 +150,10 @@ async def plan(request: Request, agent_id: int, body: Prompt):
             result = {"text": reply.text, "plan": None}
             if reply.call is not None:
                 tool = next(item for item in tools if item.alias == reply.call.alias)
-                result = {
-                    "text": "",
-                    "plan": {"name": tool.name, "args": decode(reply.call.arguments)},
-                }
+                args = decode(reply.call.arguments)
+                if not matches_demo_request(body.prompt, tool.name, args):
+                    raise DLPError("MODEL_INTENT_MISMATCH", output=True)
+                result = {"text": "", "plan": {"name": tool.name, "args": args}}
             check(result, output=True)
             return result
     except DLPError as error:
