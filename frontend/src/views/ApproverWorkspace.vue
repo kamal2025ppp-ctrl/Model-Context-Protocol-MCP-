@@ -28,11 +28,12 @@ function changePage(v){offset.value=v;load()}
 function changeLimit(v){limit.value=v;offset.value=0;load()}
 function openApproval(row){const id=isHistory?row.approval_id:row.approval_id||row.id;if(id)router.push('/approvals/'+encodeURIComponent(id))}
 const historyCols=['reviewed_at','tool_name','agent_name','status']
-onMounted(()=>{load();if(!isHistory)timer=setInterval(()=>{if(!document.hidden)load()},15000)})
-onBeforeUnmount(()=>{active=false;clearInterval(timer);controller?.abort()})
+function refreshVisible(){if(!document.hidden&&!isHistory)load()}
+onMounted(()=>{load();if(!isHistory){timer=setInterval(refreshVisible,5000);document.addEventListener('visibilitychange',refreshVisible)}})
+onBeforeUnmount(()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',refreshVisible);controller?.abort()})
 </script>
 <template>
- <div class="page-header"><div><div class="eyebrow">MCP SENTINEL / {{tr('مساحة الموافقات','Approval workspace')}}</div><h1>{{heading}}</h1><p>{{isHome?tr('مرحبًا، ','Welcome, ')+session.user.display_name:isHistory?tr('قرارات المراجعة المسجلة باسم حسابك فقط.','Recorded review decisions made by your account only.'):tr('طلبات الموافقة المعلقة حاليًا، تتحدث كل 15 ثانية أثناء فتح الصفحة.','Currently pending approval requests, refreshed every 15 seconds while this page is visible.')}}</p><p v-if="updated">{{tr('آخر تحديث','Last updated')}} · {{updated}}</p></div><div class="toolbar"><button data-action="info" :disabled="loading" @click="load"><RefreshCw :size="16"/>{{tr('تحديث','Refresh')}}</button></div></div>
+ <div class="page-header"><div><div class="eyebrow">MCP SENTINEL / {{tr('مساحة الموافقات','Approval workspace')}}</div><h1>{{heading}}</h1><p>{{isHome?tr('مرحبًا، ','Welcome, ')+session.user.display_name:isHistory?tr('قرارات المراجعة المسجلة باسم حسابك فقط.','Recorded review decisions made by your account only.'):tr('طلبات الموافقة المعلقة حاليًا، تتحدث كل 5 ثوانٍ أثناء فتح الصفحة.','Currently pending approval requests, refreshed every 5 seconds while this page is visible.')}}</p><p v-if="updated">{{tr('آخر تحديث','Last updated')}} · {{updated}}</p></div><div class="toolbar"><button data-action="info" :disabled="loading" @click="load"><RefreshCw :size="16"/>{{tr('تحديث','Refresh')}}</button></div></div>
  <div v-if="error" class="alert bad" role="alert">{{error}}</div>
  <div v-if="loading&&!stats&&!pending&&!history" class="panel empty" aria-live="polite">{{tr('جار تحميل البيانات من السيرفر…','Loading server data…')}}</div>
  <template v-if="isHome&&stats">

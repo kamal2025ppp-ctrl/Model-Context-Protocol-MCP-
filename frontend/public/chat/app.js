@@ -29,6 +29,12 @@ const copy = {
   waiting: ['بانتظار موافقة بشرية. اطلب من المراجع التحقق من الرقم ثم استأنف بعد الموافقة.', 'Awaiting human review. Ask a reviewer to verify the ID, then resume after approval.'],
   rejected: ['رفض المراجع الطلب.', 'The reviewer rejected the request.'],
   pending: ['الموافقة ما زالت معلقة.', 'Approval is still pending.'],
+  approved: ['تمت الموافقة البشرية. اضغط استئناف لإرسال الطلب نفسه إلى البوابة.', 'Human approval granted. Resume to send the same request to the gateway.'],
+  expired: ['انتهت صلاحية طلب الموافقة.', 'Approval expired.'],
+  invalidated: ['أُبطلت الموافقة.', 'Approval invalidated.'],
+  consumed: ['استُخدمت الموافقة بالفعل. راجع سجل التدقيق لمعرفة نتيجة التنفيذ.', 'Approval already consumed. Check the audit for the execution outcome.'],
+  unavailable: ['الطلب غير متاح لهذه الجلسة.', 'Approval not available to this session.'],
+  approvalStatusFailed: ['تعذر التحقق من حالة الموافقة. سيعاد التحقق تلقائيًا.', 'Could not verify approval status. Retrying automatically.'],
   resume: ['استئناف بعد الموافقة', 'Resume after approval'],
   resumed: ['أُرسل طلب الاستئناف', 'Resume submitted'],
   blocked: ['حجبت البوابة النتيجة. راجع السجل قبل تكرار الطلب.', 'Response blocked. Check the audit before repeating.'],
@@ -104,7 +110,8 @@ function create() {
   render()
 }
 
-function render() {
+function render(preserveScroll = false) {
+  const scroll = $('scroll').scrollTop
   document.documentElement.lang = lang ? 'en' : 'ar'
   document.documentElement.dir = lang ? 'ltr' : 'rtl'
   document.querySelectorAll('[data-i]').forEach(el => { el.textContent = t(el.dataset.i) })
@@ -123,7 +130,7 @@ function render() {
   $('prompt').maxLength = modelMode ? 1000 : 180
   $('prompt').placeholder = t('placeholder')
   $('prompt').setAttribute('aria-label', t('placeholder'))
-  $('prompt').value = current.draft
+  if ($('prompt').value !== current.draft) $('prompt').value = current.draft
   $('welcome').hidden = !!current.turns.length
   $('notice').textContent = busy ? t(current.turns.at(-1)?.state === 'planning' ? 'planning' : 'running') : t('privacy')
   for (const id of ['history', 'tools', 'suggestions', 'messages']) $(id).replaceChildren()
@@ -155,18 +162,69 @@ function render() {
     }
     if (turn.approval) {
       add(article, 'code', turn.approval).className = 'approval'
-      if (!turn.used) add(article, 'button', t('resume'), () => {
+      if (embedded) {
+        if (turn.statusUnavailable) add(article, 'p', t('approvalStatusFailed')).setAttribute('role', 'status')
+        if (turn.state === 'approved' && !turn.statusUnavailable) {
+          add(article, 'button', t('resume'), () => execute(turn.input, turn.plan, turn.approval, turn))
+        }
+      } else if (!turn.used) add(article, 'button', t('resume'), () => {
         turn.used = true
         turn.state = 'resumed'
         execute(t('resume'), turn.plan, turn.approval)
       })
     }
   }
-  $('scroll').scrollTop = $('scroll').scrollHeight
+  $('scroll').scrollTop = preserveScroll ? scroll : $('scroll').scrollHeight
+}
+
+// Read-only polling of original-session requests; never resume automatically.
+const liveApprovalStates = new Set(['waiting', 'approved', 'pending'])
+const approvalStates = new Map([
+  ['PENDING', 'waiting'], ['APPROVED', 'approved'], ['REJECTED', 'rejected'],
+  ['EXPIRED', 'expired'], ['INVALIDATED', 'invalidated'], ['CONSUMED', 'consumed']
+])
+let pollRunning = false, pollTimer, stopped = false
+async function pollApprovals() {
+  if (!embedded || stopped || pollRunning || busy || document.hidden) return
+  const pending = threads.flatMap(thread => thread.turns).filter(turn =>
+    turn.approval && liveApprovalStates.has(turn.state)).slice(0, 16)
+  if (!pending.length) return
+  const snapshot = pending.map(turn => ({turn, state: turn.state, id: turn.approval}))
+  let changed = false
+  pollRunning = true
+  try {
+    const statuses = await gateway.approvalStatuses(snapshot.map(item => item.id))
+    if (stopped) return
+    for (const {turn, state, id} of snapshot) {
+      if (turn.state !== state || turn.approval !== id || busy) continue
+      const next = approvalStates.get(statuses[id]) || 'unavailable'
+      changed ||= next !== state || Boolean(turn.statusUnavailable)
+      turn.state = next
+      turn.statusUnavailable = false
+    }
+  } catch {
+    if (stopped) return
+    for (const {turn, state, id} of snapshot) {
+      if (turn.state !== state || turn.approval !== id || busy) continue
+      changed ||= !turn.statusUnavailable
+      turn.statusUnavailable = true
+    }
+  } finally {
+    pollRunning = false
+    if (changed && !stopped && !busy) render(true)
+  }
+}
+function schedulePoll() {
+  clearTimeout(pollTimer)
+  if (!embedded || stopped) return
+  pollTimer = setTimeout(async () => {
+    await pollApprovals()
+    schedulePoll()
+  }, 3000)
 }
 
 async function execute(input, plan, approval, existing) {
-  if (busy) return
+  if (busy || (embedded && approval && (existing?.state !== 'approved' || existing.statusUnavailable))) return
   const turn = existing || { input, plan }
   turn.state = plan ? 'running' : 'unsupported'
   if (!existing) current.turns.push(turn)
@@ -177,6 +235,7 @@ async function execute(input, plan, approval, existing) {
       const result = interpret(await gateway.call(plan, approval))
       if (result.state === 'pending' && approval) result.approval = approval
       Object.assign(turn, result)
+      if (embedded) turn.statusUnavailable = false
     } catch {
       turn.state = 'unknown'
     }
@@ -255,7 +314,14 @@ $('exit').onclick = () => {
   gateway.close()
   location.reload()
 }
-window.addEventListener('pagehide', () => gateway?.close())
+window.addEventListener('pagehide', () => {
+  stopped = true
+  clearTimeout(pollTimer)
+  gateway?.close()
+})
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) pollApprovals()
+})
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload() })
-if (embedded) loadAgents()
+if (embedded) { loadAgents(); schedulePoll() }
 else render()
