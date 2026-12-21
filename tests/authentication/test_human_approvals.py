@@ -13,8 +13,8 @@ from app.authentication.tokens import timestamp
 from app.database.manager import Database
 from app.discovery import store as discovery
 from app.discovery.definitions import fingerprint, inspect_definition
-from app.maintenance import retention
 from app.main import create_app
+from app.maintenance import retention
 from app.policy_engine import store as policies
 from app.schemas.discovery import Approve
 from app.services import agents
@@ -290,9 +290,10 @@ def test_requester_status_is_read_only_and_session_bound(auth_path, pending):
             )
             key = bound["id"]
         body = {"ids": [key, str(uuid4())]}
-        assert first.post(status, headers=headers, json=body).json() == {
-            "statuses": {key: "PENDING"}
-        }
+        result = first.post(status, headers=headers, json=body)
+        assert result.status_code == 200
+        assert result.headers["Cache-Control"] == "no-store"
+        assert result.json() == {"statuses": {key: "PENDING"}}
         assert first.post(status, headers=headers, json={"ids": [key] * 17}).status_code == 422
         assert first.post(status, headers=headers, json={"ids": []}).status_code == 422
         assert first.post(status, headers=headers, json={"ids": ["bad"]}).status_code == 422
@@ -307,15 +308,17 @@ def test_requester_status_is_read_only_and_session_bound(auth_path, pending):
             assert wrong_session.status_code == 404
         with database.session(write=True) as db:
             store.review(db, reviewer(db), key, "Verified", "APPROVED")
-        assert first.post(status, headers=headers, json=body).json() == {
-            "statuses": {key: "APPROVED"}
-        }
+        result = first.post(status, headers=headers, json=body)
+        assert result.status_code == 200
+        assert result.headers["Cache-Control"] == "no-store"
+        assert result.json() == {"statuses": {key: "APPROVED"}}
         with database.session(write=True) as db:
             assert store.detail(db, key)["status"] == "APPROVED"
             db.execute("UPDATE approval_requests SET expires_at=? WHERE id=?", (timestamp(-1), key))
-        assert first.post(status, headers=headers, json=body).json() == {
-            "statuses": {key: "EXPIRED"}
-        }
+        result = first.post(status, headers=headers, json=body)
+        assert result.status_code == 200
+        assert result.headers["Cache-Control"] == "no-store"
+        assert result.json() == {"statuses": {key: "EXPIRED"}}
         with database.session() as db:
             assert (
                 db.execute("SELECT status FROM approval_requests WHERE id=?", (key,)).fetchone()[0]

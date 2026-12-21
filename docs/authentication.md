@@ -61,6 +61,7 @@ lookup failure the embedded chat hides Resume until it can verify again.
 A consumed approval is not proof of successful tool execution.
 
 This synchronization covers the embedded demo chat. The standalone bearer-
-authenticated demo chat retains its explicit manual retry flow. Requests and
-chat history still live in page memory; a reload, agent switch, logout or session
-expiry is not a way to transfer a request to a new identity.
+authenticated demo chat retains its explicit manual retry flow. Chat history and
+retry arguments remain in page memory; approval records remain in the database.
+A reload, agent switch, logout or session expiry does not transfer a request to
+a new identity.
