@@ -10,6 +10,9 @@ const copy = {
   proposed: ['اقتراح النموذج. راجع الأداة ومعاملاتها.', 'Model proposal. Review the tool and arguments.'],
   dispatch: ['إرسال إلى البوابة', 'Send to gateway'],
   answer: ['رد النموذج المحلي', 'Local model response'],
+  privateMessage: ['محتوى غير محفوظ', 'Content not retained'],
+  dlpBlocked: ['حُجبت الرسالة قبل إرسالها إلى النموذج لحماية المعلومات الحساسة. أعد صياغتها دون بيانات الاعتماد أو المعلومات الشخصية.', 'Message blocked before reaching the model to protect sensitive data. Remove credentials or personal information.'],
+  dlpResponseBlocked: ['حُجب رد النموذج لحماية المعلومات الحساسة.', 'Model response blocked to protect sensitive data.'],
   modelFailed: ['تعذر الحصول على رد من Ollama. تحقق من تشغيله محليًا وتنزيل qwen3:4b وتفعيل وضع Ollama في الخادم.', 'Ollama did not respond successfully. Check the local service, qwen3:4b and server opt-in.'],
   dashboard: ['لوحة التحكم ↗', 'Dashboard ↗'], exit: ['قطع الاتصال', 'Disconnect'],
   title: ['محادثة الأدوات', 'Tool chat'],
@@ -246,7 +249,7 @@ async function execute(input, plan, approval, existing) {
 }
 
 async function askModel(input) {
-  const turn = {input, state: 'planning'}
+  const turn = {input: t('privateMessage'), state: 'planning'}
   current.turns.push(turn)
   busy = true
   render()
@@ -262,8 +265,11 @@ async function askModel(input) {
       turn.output = reply.text
       turn.state = 'answer'
     }
-  } catch {
-    turn.state = 'modelFailed'
+    turn.input = input
+  } catch (error) {
+    turn.input = t('privateMessage')
+    turn.state = error.message === 'DLP_BLOCKED' ? 'dlpBlocked'
+      : error.message === 'DLP_RESPONSE_BLOCKED' ? 'dlpResponseBlocked' : 'modelFailed'
   }
   busy = false
   render()

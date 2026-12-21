@@ -6,6 +6,7 @@ from uuid import uuid4
 import httpx
 
 from ai_agent.contracts import MAX_JSON, MAX_TEXT, AgentError, Call, Reply, decode, guard
+from ai_agent.dlp import DLPError, dlp_guard
 
 MODEL = "qwen3:4b"
 ENDPOINT = "http://127.0.0.1:11434/api/chat"
@@ -50,7 +51,7 @@ class OllamaPlanner:
                 }
                 for tool in tools
             ]
-        raw = guard(payload, protected).encode("utf-8")
+        raw = dlp_guard(payload, protected).encode("utf-8")
         # Keep context bounded for a 4B CPU model. Never silently truncate the catalog.
         if len(raw) > 10000:
             raise AgentError("CATALOG_LIMIT")
@@ -73,7 +74,12 @@ class OllamaPlanner:
                                 raise AgentError("PROVIDER_RESPONSE_LIMIT")
                             body.extend(chunk)
             data = decode(bytes(body))
-            guard(data, protected)
+            try:
+                guard(data, protected)
+            except AgentError as error:
+                if str(error) == "PROTECTED_DATA":
+                    raise DLPError("DLP_KNOWN_SECRET", output=True) from None
+                raise
             if data["model"] != MODEL or data["done"] is not True:
                 raise AgentError("INVALID_MODEL_REPLY")
             if data.get("done_reason") not in {None, "stop"}:
@@ -92,9 +98,11 @@ class OllamaPlanner:
                 call = Call.build(uuid4().hex, function["name"], function["arguments"])
                 if not any(tool.alias == call.alias for tool in tools):
                     raise AgentError("UNKNOWN_TOOL")
+                dlp_guard(decode(call.arguments), protected, output=True)
                 return Reply("", call)
             if not content.strip():
                 raise AgentError("INVALID_MODEL_TEXT")
+            dlp_guard(content, protected, output=True)
             return Reply(content)
         except (httpx.HTTPError, TimeoutError) as error:
             raise AgentError("OLLAMA_UNAVAILABLE") from error

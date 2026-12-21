@@ -181,6 +181,14 @@ test('Qwen mode previews an untrusted proposal before the live gateway decides',
   await frame.locator('#connect button').click()
   await expect(frame.locator('#tools')).toContainText('read_record')
   const tool = (await frame.locator('#tools code').allTextContents()).find(x => x.endsWith('.read_record'))
+  // The real server must reject this even when the model is disabled in CI.
+  const secret = 'password: synthetic-browser-test-value'
+  await frame.locator('#prompt').fill(secret)
+  await frame.locator('#composer button').click()
+  await expect(frame.locator('article').last()).toHaveAttribute('data-state','dlpBlocked')
+  await expect(frame.locator('#messages')).not.toContainText(secret)
+  await expect(frame.locator('#history')).not.toContainText(secret)
+  await expect(frame.locator('#prompt')).toHaveValue('')
   let requested = 0
   await page.route('**/api/v1/chat/*/plan', async route => {
     expect(route.request().postDataJSON()).toEqual({prompt:'Read record F003'})
@@ -192,11 +200,11 @@ test('Qwen mode previews an untrusted proposal before the live gateway decides',
   })
   await frame.locator('#prompt').fill('Read record F003')
   await frame.locator('#composer button').click()
-  await expect(frame.locator('article')).toHaveAttribute('data-state','proposed')
+  await expect(frame.locator('article').last()).toHaveAttribute('data-state','proposed')
   await expect(frame.locator('article pre')).toContainText('F003')
   expect(requested).toBe(0)
   await frame.locator('article button').click()
-  await expect(frame.locator('article')).toHaveAttribute('data-state','denied')
+  await expect(frame.locator('article').last()).toHaveAttribute('data-state','denied')
   expect(requested).toBe(1)
   await expect(frame.locator('article pre')).toHaveCount(0)
 })

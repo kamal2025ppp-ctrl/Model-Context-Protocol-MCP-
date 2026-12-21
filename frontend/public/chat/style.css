@@ -74,3 +74,5 @@ article[data-state=modelFailed] b{color:#ffa297}
 
 article[data-state=approved] b{color:var(--green)}
 article:is([data-state=expired],[data-state=invalidated],[data-state=unavailable]) b{color:#ffa297}
+
+article:is([data-state=dlpBlocked],[data-state=dlpResponseBlocked]) b{color:#ffa297}

@@ -1,21 +1,25 @@
 """Owner-scoped chat for the isolated demo, using the same MCP transport and policies."""
 
+import asyncio
 from uuid import UUID
 
 from fastapi import APIRouter, Request
 from pydantic import BaseModel, ConfigDict, Field
 
 from ai_agent.contracts import AgentError, decode
+from ai_agent.dlp import DLPError, dlp_guard
 from ai_agent.engine import catalog
 from ai_agent.ollama import OllamaPlanner
 from app.approvals import store as approvals
 from app.authentication.browser_context import csrf_cookie
 from app.authentication.errors import AuthError
+from app.authentication.passwords import verify_password
 from app.authorization.permissions import authorized_session
 from app.gateway import transport
 from app.gateway.identity import gateway_agent, gateway_credential
 from app.gateway.visibility import visible_tools
 from app.mcp_adapter.stdio_pool import PROTOCOL
+from app.security import model_dlp
 
 router = APIRouter(prefix="/chat", tags=["Demo chat"])
 
@@ -97,28 +101,65 @@ async def plan(request: Request, agent_id: int, body: Prompt):
     state.rate_guard.ingress()
     agent = require_chat_session(request)
     state.rate_guard.agent(agent["id"])
-    if not state.ollama_enabled:
-        raise AuthError(503, "OLLAMA_DISABLED")
-    if state.ollama_lock.locked():
-        raise AuthError(429, "OLLAMA_BUSY")
-    async with state.ollama_lock:
-        try:
+    protected = (
+        gateway_credential(request),
+        csrf_cookie(request),
+        request.headers.get("mcp-session-id"),
+    )
+    local_protected = (*protected, request.headers.get("x-sentinel-context"))
+
+    def check(value, *, output=False):
+        with state.auth.database.session() as db:
+            _require_chat_session(db, request)
+            usernames = model_dlp.registered_usernames(db)
+            dlp_guard(value, local_protected, usernames=usernames, output=output)
+
+    try:
+        # Refuse sensitive prompts before tool discovery, even if inference is disabled.
+        check(body.prompt)
+        if not state.ollama_enabled:
+            raise AuthError(503, "OLLAMA_DISABLED")
+        if state.ollama_lock.locked():
+            raise AuthError(429, "OLLAMA_BUSY")
+        async with state.ollama_lock:
+            # A bare exact password of the signed-in account is also blocked. Check only
+            # this one account, once per eligible request, under the single-inference lock.
+            # No guessing substrings, scanning other accounts or persisting plaintext.
+            if 12 <= len(body.prompt) <= 128 and len(body.prompt.encode("utf-8")) <= 512:
+                with state.auth.database.session() as db:
+                    _require_chat_session(db, request)
+                    encoded = db.execute(
+                        "SELECT password_hash FROM users WHERE id=?", (agent["owner_id"],)
+                    ).fetchone()[0]
+                if await asyncio.to_thread(verify_password, body.prompt, encoded):
+                    raise DLPError("DLP_KNOWN_SECRET")
             tools = catalog(await visible_tools(request))
-            # Only send task + policy-filtered tool metadata. No tool results, cookies,
-            # credentials, database records, audit logs or conversation history.
-            protected = (
-                gateway_credential(request),
-                csrf_cookie(request),
-                request.headers.get("mcp-session-id"),
+            # Recheck the actual user data + reviewed metadata after asynchronous discovery.
+            # The complete account list stays inside this process, never in a model request.
+            check(
+                [
+                    body.prompt,
+                    [
+                        {"name": tool.name, "description": tool.description, "schema": tool.schema}
+                        for tool in tools
+                    ],
+                ]
             )
             reply = await OllamaPlanner().propose(body.prompt, tools, protected=protected)
-            require_chat_session(request)
-            if reply.call is None:
-                return {"text": reply.text, "plan": None}
-            tool = next(item for item in tools if item.alias == reply.call.alias)
-            return {
-                "text": "",
-                "plan": {"name": tool.name, "args": decode(reply.call.arguments)},
-            }
-        except AgentError as error:
-            raise AuthError(503, "OLLAMA_UNAVAILABLE") from error
+            result = {"text": reply.text, "plan": None}
+            if reply.call is not None:
+                tool = next(item for item in tools if item.alias == reply.call.alias)
+                result = {
+                    "text": "",
+                    "plan": {"name": tool.name, "args": decode(reply.call.arguments)},
+                }
+            check(result, output=True)
+            return result
+    except DLPError as error:
+        with state.auth.database.session(write=True) as db:
+            model_dlp.record_block(db, agent, error)
+        # A generic rejection avoids exposing the precise matching rule to chat users.
+        code = "DLP_RESPONSE_BLOCKED" if error.output else "DLP_BLOCKED"
+        raise AuthError(422, code) from None
+    except AgentError as error:
+        raise AuthError(503, "OLLAMA_UNAVAILABLE") from error

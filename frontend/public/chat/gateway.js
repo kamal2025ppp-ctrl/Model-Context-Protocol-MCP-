@@ -79,7 +79,12 @@ export class Gateway {
       method: 'POST', headers: this.#headers(), redirect: 'error', cache: 'no-store',
       signal: AbortSignal.timeout(190000), body: JSON.stringify({prompt})
     })
-    if (!response.ok) throw new Error('model')
+    if (!response.ok) {
+      let error
+      try { error = (await response.json()).error } catch {}
+      if (error === 'DLP_BLOCKED' || error === 'DLP_RESPONSE_BLOCKED') throw new Error(error)
+      throw new Error('model')
+    }
     return response.json()
   }
 
