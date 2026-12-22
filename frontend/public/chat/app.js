@@ -167,7 +167,7 @@ function render(preserveScroll = false) {
       const details = add(article, 'details', '')
       add(details, 'summary', t('details'))
       add(details, 'code', turn.plan.name + (turn.id != null ? '  /  #' + turn.id : '')).dir = 'ltr'
-      add(details, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'auto'
+      if (turn.state === 'proposed') add(details, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'auto'
     }
     if (turn.state === 'proposed') {
       add(article, 'button', t('dispatch'), () => execute(turn.input, turn.plan, undefined, turn))
