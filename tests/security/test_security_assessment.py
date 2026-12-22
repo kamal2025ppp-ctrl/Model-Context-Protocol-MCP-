@@ -197,8 +197,8 @@ class SecurityAssessment(unittest.TestCase):
     def test_ambiguous_security_headers_are_rejected(self):
         bearer_headers = {**HEADERS, "Authorization": "Bearer " + self.credential}
         bearer = self.initialize_mcp("/mcp", bearer_headers)
-        path = self.chat_path()
-        browser = self.initialize_mcp(path + "/mcp", self.login())
+        chat_path = self.chat_path()
+        browser = self.initialize_mcp(chat_path + "/mcp", self.login())
         # Never contact an external or local model even if a regression lets this through.
         model_patch = patch.object(chat.OllamaPlanner, "propose", return_value=Reply("Hello"))
         model = model_patch.start()
@@ -208,8 +208,8 @@ class SecurityAssessment(unittest.TestCase):
             ("/mcp", bearer, "Authorization", "Bearer invalid", 401, "AGENT_CREDENTIAL_INVALID"),
             ("/mcp", bearer, "Mcp-Session-Id", "invalid", 400, "SESSION_INVALID"),
             ("/mcp", bearer, "MCP-Protocol-Version", "invalid", 400, "PROTOCOL_VERSION_INVALID"),
-            (path + "/mcp", browser, "X-CSRF-Token", "invalid", 403, "CSRF_INVALID"),
-            (path + "/plan", browser, "Mcp-Session-Id", "invalid", 400, "SESSION_INVALID"),
+            (chat_path + "/mcp", browser, "X-CSRF-Token", "invalid", 403, "CSRF_INVALID"),
+            (chat_path + "/plan", browser, "Mcp-Session-Id", "invalid", 400, "SESSION_INVALID"),
         ):
             body = {"prompt": "Hello"} if path.endswith("/plan") else PING
             with self.subTest(path=path, header=name):
