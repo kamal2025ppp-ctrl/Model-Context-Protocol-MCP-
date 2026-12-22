@@ -7,8 +7,8 @@ const copy = {
   ollamaMode: ['Qwen3 4B · نموذج محلي', 'Qwen3 4B · Local model'],
   modelHint: ['اكتب طلبك بالعربية أو الإنجليزية. يختار النموذج أداة واحدة ويعرضها للمراجعة قبل التنفيذ.', 'Write a request in Arabic or English. Review the proposed tool before execution.'],
   planning: ['جارٍ استدعاء النموذج المحلي…', 'Waiting for the local model…'],
-  proposed: ['اقتراح النموذج. راجع الأداة ومعاملاتها.', 'Model proposal. Review the tool and arguments.'],
-  dispatch: ['إرسال إلى البوابة', 'Send to gateway'],
+  proposed: ['فهمت طلبك. اضغط تأكيد الطلب للتحقق من صلاحياتك وتنفيذه إذا سمحت البوابة.', 'Request understood. Confirm to check permissions and execute only if the gateway permits.'],
+  dispatch: ['تأكيد الطلب', 'Confirm request'],
   answer: ['رد النموذج المحلي', 'Local model response'],
   privateMessage: ['محتوى غير محفوظ', 'Content not retained'],
   dlpBlocked: ['حُجبت الرسالة قبل إرسالها إلى النموذج لأسباب أمنية. أعد صياغتها دون بيانات حساسة أو أوامر لتجاوز الصلاحيات.', 'Message blocked before reaching the model for security reasons. Remove sensitive data or policy overrides.'],
@@ -28,9 +28,9 @@ const copy = {
   hint: ['اختر مثالًا ثم اضغط إرسال. تدعم المحاكاة قراءة السجلات وتعديلها والتحقق من حالة المختبر.', 'Pick an example, then send. The simulation supports record reads, updates and lab status.'],
   send: ['إرسال', 'Send'], placeholder: ['اكتب أمرًا تجريبيًا…', 'Type a demo command…'],
   running: ['جارٍ التحقق والتنفيذ…', 'Checking with the gateway…'],
-  allowed: ['سُمح بالطلب ونُفّذ', 'Allowed and executed'],
-  denied: ['رفضت البوابة الطلب. تحقق من صلاحية الوكيل والمورد وحالة الموافقة.', 'Gateway denied the request. Check agent access, resource and approval status.'],
-  waiting: ['بانتظار موافقة بشرية. اطلب من المراجع التحقق من الرقم ثم استأنف بعد الموافقة.', 'Awaiting human review. Ask a reviewer to verify the ID, then resume after approval.'],
+  allowed: ['تم السماح بطلبك وتنفيذ العملية بنجاح. النتيجة أدناه.', 'Your request was allowed and executed successfully. See the result below.'],
+  denied: ['تم رفض طلبك وفق السياسات الأمنية. لم يتم تنفيذ العملية.', 'Your request was denied by security policy. The operation was not executed.'],
+  waiting: ['يتطلب طلبك موافقة بشرية قبل التنفيذ. تم إنشاء طلب الموافقة، ولم تُنفذ العملية بعد. استأنف بعد موافقة المراجع.', 'Your request requires human approval. An approval request was created; the operation has not executed. Resume after reviewer approval.'],
   rejected: ['رفض المراجع الطلب.', 'The reviewer rejected the request.'],
   pending: ['الموافقة ما زالت معلقة.', 'Approval is still pending.'],
   approved: ['تمت الموافقة البشرية. اضغط استئناف لإرسال الطلب نفسه إلى البوابة.', 'Human approval granted. Resume to send the same request to the gateway.'],
@@ -45,6 +45,7 @@ const copy = {
   failed: ['تعذّر تنفيذ الأداة.', 'Tool execution failed.'],
   unknown: ['لم تتأكد النتيجة. راجع سجل التدقيق قبل إعادة الإرسال.', 'Outcome uncertain. Check the audit before resending.'],
   unsupported: ['لم يُرسل طلب. استخدم صيغة الأمثلة وتأكد من توفر أداة واحدة مطابقة.', 'Nothing sent. Check the example syntax and that exactly one matching tool is available.'],
+  details: ['التفاصيل التقنية', 'Technical details'],
   chat: ['محادثة', 'Chat'], empty: ['لا توجد أدوات', 'No tools'],
   examples: [['اقرأ السجل F001', 'Read record F001'], ['اقرأ السجل F003', 'Read record F003'],
     ['عدّل السجل F002 إلى Demo update', 'Update record F002 to Demo update'], ['حالة المختبر', 'Lab status']]
@@ -157,14 +158,18 @@ function render(preserveScroll = false) {
     const article = add($('messages'), 'article', '')
     article.dataset.state = turn.state
     add(article, 'p', turn.input).dir = 'auto'
-    if (turn.plan) add(article, 'code', turn.plan.name + (turn.id != null ? '  /  #' + turn.id : '')).dir = 'ltr'
     const status = turn.retryAt
       ? t(turn.state).replace('{time}', new Date(turn.retryAt).toLocaleTimeString(lang ? 'en' : 'ar'))
       : t(turn.state)
     add(article, 'b', status)
     if (turn.output != null) add(article, 'pre', turn.output).dir = 'auto'
+    if (turn.plan) {
+      const details = add(article, 'details', '')
+      add(details, 'summary', t('details'))
+      add(details, 'code', turn.plan.name + (turn.id != null ? '  /  #' + turn.id : '')).dir = 'ltr'
+      add(details, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'auto'
+    }
     if (turn.state === 'proposed') {
-      add(article, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'auto'
       add(article, 'button', t('dispatch'), () => execute(turn.input, turn.plan, undefined, turn))
     }
     if (turn.approval) {
