@@ -75,12 +75,14 @@ jobs:
         with:
           version: '1.23.0'
       - name: Build the dashboard
+        working-directory: frontend
         run: |
-          npm.cmd --prefix frontend install --no-audit --no-fund
+          npm.cmd install --no-audit --no-fund
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          npm.cmd --prefix frontend run build
+          npm.cmd run build
       - name: Install Chromium
         working-directory: frontend
         run: npx.cmd playwright install chromium
       - name: Exercise the PowerShell launcher and live UI on Windows
-        run: npm.cmd --prefix frontend test
+        working-directory: frontend
+        run: npm.cmd test

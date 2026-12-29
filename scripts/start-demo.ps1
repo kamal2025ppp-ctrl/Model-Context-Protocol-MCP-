@@ -35,10 +35,15 @@ if ($LASTEXITCODE -ne 0) { throw "Use Python 3.12 for this environment." }
 & $Python -m pip install -r requirements.txt
 if ($LASTEXITCODE -ne 0) { throw "Dependency installation failed" }
 if ($Rebuild -or -not (Test-Path "frontend\dist\index.html")) {
-    npm.cmd --prefix frontend install
-    if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed" }
-    npm.cmd --prefix frontend run build
-    if ($LASTEXITCODE -ne 0) { throw "Frontend build failed" }
+    Push-Location -LiteralPath (Join-Path $PSScriptRoot "..\frontend")
+    try {
+        npm.cmd install --no-audit --no-fund
+        if ($LASTEXITCODE -ne 0) { throw "Frontend dependency installation failed" }
+        npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { throw "Frontend build failed" }
+    } finally {
+        Pop-Location
+    }
 }
 if (-not $Directory) {
     $Directory = "data/demo-" + (Get-Date -Format "yyyyMMdd-HHmmss") + "-" + ([guid]::NewGuid().ToString("N").Substring(0,8))
