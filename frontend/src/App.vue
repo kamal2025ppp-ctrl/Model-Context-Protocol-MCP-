@@ -3,6 +3,7 @@ import { ref, watch, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ShieldCheck, Shield, Circle, Menu, Sun, Moon, LogOut, LayoutDashboard, Users, Bot, Server, Wrench, ScanSearch, Activity, ShieldAlert, FileLock2, UserCheck, ClipboardList, ChartNoAxesCombined, Settings, Bell, UserCircle } from 'lucide-vue-next'
 const icons={ShieldCheck,Shield,Circle,Menu,Sun,Moon,LogOut,LayoutDashboard,Users,Bot,Server,Wrench,ScanSearch,Activity,ShieldAlert,FileLock2,UserCheck,ClipboardList,ChartNoAxesCombined,Settings,Bell,UserCircle}
+import NotificationCenter from './components/NotificationCenter.vue'
 import RiskPanel from './components/RiskPanel.vue'
 import ChatDock from './components/ChatDock.vue'
 import { session, can, logout } from './api'
@@ -40,6 +41,7 @@ async function signOut(){if(signOutBusy.value)return;signOutBusy.value=true;try{
     <button ref="menuToggle" class="icon-button menu-toggle" data-action="neutral" @click="isMobile?mobile=!mobile:collapsed=!collapsed" :aria-label="tr('القائمة','Menu')" aria-controls="workspace-sidebar" :aria-expanded="isMobile?mobile:!collapsed"><icons.Menu/></button>
     <div class="breadcrumb"><small class="workspace-label">{{session.user.role==='OPERATOR'?tr('مساحة التشغيل','OPERATIONS WORKSPACE'):session.user.role==='APPROVER'?tr('مساحة مراجعة الطلبات','APPROVAL WORKSPACE'):tr("مركز عمليات الأمن","SECURITY OPERATIONS")}}</small><strong>MCP Sentinel</strong> <span>/</span> {{title(route.meta.key || '')}}</div>
     <div class="top-actions">
+     <NotificationCenter :key="session.user.id+':'+session.user.role"/>
      <button data-action="info" @click="lang=lang==='ar'?'en':'ar'">{{lang==='ar'?'EN':'عربي'}}</button>
      <button class="icon-button" data-action="warning" @click="theme=theme==='dark'?'light':'dark'" :aria-label="tr('المظهر','Theme')"><component :is="theme==='dark'?icons.Sun:icons.Moon" :size="18"/></button>
      <RouterLink class="account-link" to="/account"><span class="avatar">{{session.user.display_name?.slice(0,1)}}</span><span><b>{{session.user.display_name}}</b><small dir="ltr" data-testid="signed-in-username">{{session.user.username}}</small><small data-testid="signed-in-role" :data-role="session.user.role">{{roleLabel(session.user.role)}}</small></span></RouterLink>

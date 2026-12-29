@@ -4,6 +4,7 @@ import pytest
 
 # Field names verified against section 3.9 of the approved report.
 FIELDS = {
+    "notification_reads": "user_id role notice read_at",
     "risk_profiles": "version settings author created_at",
     "risk_scores": "call_id owner server version points score band",
     "roles": "id code name",
