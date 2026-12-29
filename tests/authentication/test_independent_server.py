@@ -508,9 +508,7 @@ def test_independent_server(auth_path, auth_db, tmp_path):
 
         async def verify_persistence():
             async with connect(origin + "/mcp", token) as mcp:
-                result = await mcp.call(
-                    tools["read_record"]["public_name"], {"record_id": "F001"}
-                )
+                result = await mcp.call(tools["read_record"]["public_name"], {"record_id": "F001"})
                 assert not result["isError"], result
                 assert result["structuredContent"] == {
                     "record_id": "F001",
