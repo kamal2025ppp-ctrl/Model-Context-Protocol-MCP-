@@ -40,3 +40,23 @@ def test_bundled_demo_setup(tmp_path):
         assert {row["name"] for row in rows} == EXPECTED_TOOLS
         assert {row["status"] for row in rows} == {"PENDING"}
         assert db.execute("SELECT count(*) FROM security_policies").fetchone()[0] == 0
+
+
+def test_clean_demo_has_no_synthetic_calls(tmp_path):
+    from app.demo import prepare
+    from app.policy_engine.opa import OpaEngine
+
+    if OpaEngine().executable is None:
+        import pytest
+
+        pytest.skip("OPA is required for demo preparation")
+    path, _, _, _ = asyncio.run(prepare(tmp_path / "clean", "local-test-password-123", clean=True))
+    with Database(path).session() as db:
+        for table in ("tool_calls", "approval_requests"):
+            assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+        assert (
+            db.execute(
+                "SELECT count(*) FROM audit_logs WHERE event_code='DEMO_FIXTURE'"
+            ).fetchone()[0]
+            == 0
+        )
