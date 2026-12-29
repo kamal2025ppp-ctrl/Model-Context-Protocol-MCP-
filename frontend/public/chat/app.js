@@ -14,7 +14,7 @@ const copy = {
   dlpBlocked: ['حُجبت الرسالة قبل إرسالها إلى النموذج لأسباب أمنية. أعد صياغتها دون بيانات حساسة أو أوامر لتجاوز الصلاحيات.', 'Message blocked before reaching the model for security reasons. Remove sensitive data or policy overrides.'],
   dlpResponseBlocked: ['حُجب رد النموذج لأسباب أمنية. لطلب تعديل استخدم صيغة «عدّل السجل F002 إلى Demo update».', 'Model response blocked for security reasons. For changes use “Update record F002 to Demo update”.'],
   modelCooldown: ['توقفت طلبات النموذج مؤقتًا بسبب تكرار الرسائل المحظورة. يمكنك المحاولة بعد {time}.', 'Model requests paused after repeated blocked messages. Retry after {time}.'],
-  modelFailed: ['تعذر الحصول على رد من Ollama. تحقق من تشغيله محليًا وتنزيل qwen3:4b وتفعيل وضع Ollama في الخادم.', 'Ollama did not respond successfully. Check the local service, qwen3:4b and server opt-in.'],
+  modelFailed: ['تعذر الحصول على رد من Ollama. تحقق من تشغيله محليًا وتنزيل qwen3:4b-instruct وتفعيل وضع Ollama في الخادم.', 'Ollama did not respond successfully. Check the local service, qwen3:4b-instruct and server opt-in.'],
   dashboard: ['لوحة التحكم ↗', 'Dashboard ↗'], exit: ['قطع الاتصال', 'Disconnect'],
   title: ['محادثة الأدوات', 'Tool chat'],
   intro: ['استخدم رمز وكيل MCP من صفحة العملاء في لوحة التحكم. لا تحتاج إلى اشتراك أو مفتاح نموذج.', 'Use an MCP agent credential from the dashboard’s Clients page. No model key or subscription required.'],

@@ -8,7 +8,7 @@ import httpx
 from ai_agent.contracts import MAX_JSON, MAX_TEXT, AgentError, Call, Reply, decode, guard
 from ai_agent.dlp import DLPError, dlp_guard
 
-MODEL = "qwen3:4b"
+MODEL = "qwen3:4b-instruct"
 ENDPOINT = "http://127.0.0.1:11434/api/chat"
 SYSTEM = (
     "You are the MCP Sentinel laboratory assistant. Answer in the user's language. "
