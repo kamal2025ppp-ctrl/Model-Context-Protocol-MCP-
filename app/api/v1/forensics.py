@@ -50,7 +50,13 @@ def log(db, actor, number, action, details):
     db.execute(
         """INSERT INTO audit_logs(user_id,event_code,object_ref,outcome,details_json,created_at)
         VALUES (?,?,?,'SUCCESS',?,?)""",
-        (actor["user_id"], "CASE_" + action, f"case:{number}", canonical_json(details), timestamp()),
+        (
+            actor["user_id"],
+            "CASE_" + action,
+            f"case:{number}",
+            canonical_json(details),
+            timestamp(),
+        ),
     )
 
 
