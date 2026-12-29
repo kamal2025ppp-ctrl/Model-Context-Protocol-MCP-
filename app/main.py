@@ -23,6 +23,7 @@ from app.api.v1.maintenance import router as maintenance_router
 from app.api.v1.observability import router as observability_router
 from app.api.v1.policies import router as policies_router
 from app.api.v1.readiness import router as readiness_router
+from app.api.v1.risk import router as risk_router
 from app.api.v1.roles import router as roles_router
 from app.api.v1.servers import router as servers_router
 from app.api.v1.users import router as users_router
@@ -150,6 +151,7 @@ def create_app(
     app.include_router(analytics_router, prefix="/api/v1")
     app.include_router(maintenance_router, prefix="/api/v1")
     app.include_router(readiness_router, prefix="/api/v1")
+    app.include_router(risk_router, prefix="/api/v1")
     if demo_mode:
         app.include_router(chat_router, prefix="/api/v1")
     app.include_router(mcp_router)

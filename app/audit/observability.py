@@ -45,6 +45,8 @@ CONFIRMED FALSE_POSITIVE MITIGATED OTHER
 """.split()
 )
 COUNTS = {
+    "risk_score",
+    "risk_version",
     "new",
     "changed",
     "unchanged",
