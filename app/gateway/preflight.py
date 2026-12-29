@@ -17,6 +17,7 @@ from app.gateway.context import current_tool, require_unchanged
 from app.gateway.execution import execute, mark_dispatch, settings
 from app.gateway.identity import gateway_agent, gateway_credential
 from app.gateway.risk import assess
+from app.gateway.threat_response import contain
 from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
 from app.validators.arguments import validate_arguments
@@ -253,6 +254,7 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
             assess(db, result, agent, row, action, resource, dashboard_session)
             if result["decision"] == "DENY":
                 record_denial(db, result["call_id"], result["reason"])
+                contain(db, agent["id"], result)
             if decision == "ALLOW":
                 mark_dispatch(db, result["call_id"], accepted_id)
         if decision == "ALLOW":
