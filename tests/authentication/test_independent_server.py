@@ -502,6 +502,9 @@ def test_independent_server(auth_path, auth_db, tmp_path):
 
     # Restart both gateway and stdio child against the same databases.
     with live_gateway(auth_path, profile) as (client, origin):
+        admin = login(client, origin)
+        response = client.post(f"{PREFIX}/servers/{sid}/connect", headers=admin)
+        assert response.status_code == 200, response.text
         security = login(client, origin, "security")
         response = operation(client, security, draft, "rollback")
         assert response.status_code == 200, response.text
