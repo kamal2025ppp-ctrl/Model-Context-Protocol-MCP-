@@ -365,7 +365,9 @@ def main():
         password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
         if not 12 <= len(password) <= 128:
             parser.error("Demo password must contain 12 to 128 characters")
-        path, profiles, credential, names = asyncio.run(prepare(args.directory, password, clean=args.clean))
+        path, profiles, credential, names = asyncio.run(
+            prepare(args.directory, password, clean=args.clean)
+        )
         app = create_app(path, origin, profiles, demo_mode=True, codespace_demo=args.codespaces)
         if not args.clean:
             exercise_gateway(app, origin, credential, names)
