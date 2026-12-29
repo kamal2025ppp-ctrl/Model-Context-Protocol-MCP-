@@ -19,7 +19,10 @@ if ($Directory -and -not $Resume -and (Test-Path -LiteralPath $Directory)) {
     throw "Directory exists. To reopen a previous demo, add -Resume. No files were replaced."
 }
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
-    if (Get-Command py.exe -ErrorAction SilentlyContinue) {
+    $DefaultPython = Get-Command python.exe -ErrorAction SilentlyContinue
+    if ($DefaultPython -and ((& python.exe -V 2>&1) -match '^Python 3\.12\.')) {
+        python.exe -m venv .venv
+    } elseif (Get-Command py.exe -ErrorAction SilentlyContinue) {
         py.exe -3.12 -m venv .venv
     } else {
         python -m venv .venv
