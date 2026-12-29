@@ -65,9 +65,12 @@ def source(db, actor, params):
             AND coalesce(p.consumed_at,p.reviewed_at,p.created_at)>=:since"""
         )
     require_permission(db, actor, "approvals.read")
-    pending = REQUESTS + """ WHERE p.status='PENDING' AND p.expires_at>:now
+    pending = (
+        REQUESTS
+        + """ WHERE p.status='PENDING' AND p.expires_at>:now
         AND p.created_at>=:since AND g.owner_id<>:user AND coalesce(r.owner,g.owner_id)<>:user
         AND c.decision='REQUIRE_APPROVAL' AND c.execution_status='NOT_SENT'"""
+    )
     rows = db.execute(
         "SELECT p.id,c.definition_id,c.policy_id,c.agent_id,c.tool_name" + pending, params
     )
