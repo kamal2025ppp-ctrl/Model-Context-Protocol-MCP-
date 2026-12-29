@@ -4,6 +4,9 @@ import pytest
 
 # Field names verified against section 3.9 of the approved report.
 FIELDS = {
+    "call_origins": "call_id channel actor",
+    "investigations": "id investigator severity opened closed finding recommendation",
+    "evidence": "id case_id call_id event_id captured snapshot digest",
     "notification_reads": "user_id role notice read_at",
     "risk_profiles": "version settings author created_at",
     "risk_scores": "call_id owner server version points score band",
@@ -73,7 +76,7 @@ def test_every_foreign_key_is_indexed(db, table):
             indexed.add(columns[0]["name"])
     for fk in db.execute(f"PRAGMA foreign_key_list({table})"):
         assert fk["from"] in indexed, (table, fk["from"])
-        cascade = table == "risk_scores" and fk["from"] == "call_id"
+        cascade = table in {"risk_scores", "call_origins"} and fk["from"] == "call_id"
         assert fk["on_delete"] == ("CASCADE" if cascade else "RESTRICT")
 
 

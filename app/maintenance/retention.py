@@ -23,6 +23,8 @@ def candidates(db):
         row[0]
         for row in db.execute(
             """SELECT c.id FROM tool_calls c WHERE c.created_at<?
+            AND NOT EXISTS (SELECT 1 FROM evidence x JOIN investigations i ON i.id=x.case_id
+                WHERE x.call_id=c.id AND i.closed IS NULL)
             AND c.execution_status<>'DISPATCHED' AND c.decision<>'PENDING'
             AND (c.finished_at IS NULL OR c.finished_at<?)
             AND NOT EXISTS (SELECT 1 FROM approval_requests a WHERE a.call_id=c.id
@@ -53,6 +55,8 @@ def candidates(db):
         row[0]
         for row in db.execute(
             """SELECT id FROM security_events WHERE call_id IS NULL AND review_status='CLOSED'
+            AND NOT EXISTS (SELECT 1 FROM evidence x JOIN investigations i ON i.id=x.case_id
+                WHERE x.event_id=security_events.id AND i.closed IS NULL)
             AND created_at<? AND reviewed_at<? AND id<(SELECT max(id) FROM security_events)
             AND NOT EXISTS (SELECT 1 FROM audit_logs l WHERE
                 l.object_ref='event:'||security_events.id AND l.created_at>=?)
@@ -64,6 +68,7 @@ def candidates(db):
         row[0]
         for row in db.execute(
             """SELECT id FROM audit_logs WHERE call_id IS NULL AND created_at<?
+            AND coalesce(object_ref,'') NOT LIKE 'case:%'
             AND id<(SELECT max(id) FROM audit_logs)
             AND NOT EXISTS (SELECT 1 FROM security_events e WHERE
                 audit_logs.object_ref='event:'||e.id AND e.review_status<>'CLOSED')
