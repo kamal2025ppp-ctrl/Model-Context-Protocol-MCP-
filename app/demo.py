@@ -41,7 +41,7 @@ ACCOUNTS = (
 )
 
 
-async def prepare(directory: Path, password: str):
+async def prepare(directory: Path, password: str, *, clean: bool = False):
     # A new directory is mandatory; never seed a database selected by environment variables.
     verify_engine(OpaEngine(), trusted_source())
     directory = directory.resolve()
@@ -144,7 +144,8 @@ async def prepare(directory: Path, password: str):
         policy = policies.create(db, security, rules)
         policies.activate(db, security, policy["id"], policy["policy_hash"], "DRAFT")
         policies.create(db, security, rules[:5])
-        seed_history(db, clients[:3], indexed, policy["id"], reviewer)
+        if not clean:
+            seed_history(db, clients[:3], indexed, policy["id"], reviewer)
     BackupVault(database.path).create()
     names = {key: item[0]["public_name"] for key, item in indexed.items()}
     return database.path, profile_path, credential, names
@@ -337,7 +338,10 @@ def main():
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--codespaces", action="store_true", help="Private Codespaces demo")
     parser.add_argument("--resume", action="store_true", help="Reopen an existing isolated demo")
+    parser.add_argument("--clean", action="store_true", help="Start without synthetic call history")
     args = parser.parse_args()
+    if args.clean and args.resume:
+        parser.error("Clean mode requires a new directory; resume preserves existing history")
     if not 1024 <= args.port <= 65535:
         parser.error("Use an unprivileged TCP port")
     if not (ROOT / "frontend" / "dist" / "index.html").is_file():
@@ -361,17 +365,20 @@ def main():
         password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
         if not 12 <= len(password) <= 128:
             parser.error("Demo password must contain 12 to 128 characters")
-        path, profiles, credential, names = asyncio.run(prepare(args.directory, password))
+        path, profiles, credential, names = asyncio.run(prepare(args.directory, password, clean=args.clean))
         app = create_app(path, origin, profiles, demo_mode=True, codespace_demo=args.codespaces)
-        exercise_gateway(app, origin, credential, names)
+        if not args.clean:
+            exercise_gateway(app, origin, credential, names)
         print("Demo password:", password, flush=True)
-        # Mark the environment complete only after real gateway smoke calls succeed.
+        # Mark initialization complete; standard mode also runs gateway smoke calls.
         (path.parent / ".sentinel-demo.json").write_text(
             json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
         )
-    if args.codespaces:
+    if args.codespaces or args.clean:
         asyncio.run(setup_independent(path, profiles, ROOT / "mcp_servers" / "independent"))
-    print("Isolated demo: synthetic historical fixtures + actual gateway calls.", flush=True)
+    print("Isolated demo: check the database for actual and fixture history.", flush=True)
+    if args.clean:
+        print("Clean mode: no seeded call history or startup tool calls.", flush=True)
     print("URL:", origin + "/ui/", flush=True)
     print("Database:", path, flush=True)
     print("Users:", "demo-admin, " + ", ".join(row[0] for row in ACCOUNTS), flush=True)
