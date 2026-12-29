@@ -171,7 +171,8 @@ async def benchmark_independent(script, protected):
         output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
 
 
-def test_independent_server(auth_path, auth_db, tmp_path):
+def test_independent_server(auth_path, auth_db, tmp_path, monkeypatch):
+    monkeypatch.delenv("MCP_SENTINEL_AUTO_CONTAIN", raising=False)
     root = Path(__file__).resolve().parents[2] / "mcp_servers" / "independent"
     if OpaEngine().executable is None:
         if os.environ.get("MCP_SENTINEL_REQUIRE_OPA") == "1":
@@ -519,3 +520,41 @@ def test_independent_server(auth_path, auth_db, tmp_path):
                 }
 
         asyncio.run(asyncio.wait_for(verify_persistence(), timeout=30))
+
+        # Enable containment only after the normal integration scenario.
+        monkeypatch.setenv("MCP_SENTINEL_AUTO_CONTAIN", "1")
+        admin = login(client, origin)
+        response = client.post(
+            PREFIX + "/agents",
+            headers=admin,
+            json={"name": "Containment test agent", "owner_id": owner},
+        )
+        assert response.status_code == 201, response.text
+        target = response.json()["id"]
+        response = client.post(f"{PREFIX}/agents/{target}/credentials", headers=admin)
+        assert response.status_code == 200, response.text
+        target_token = response.json()["credential"]
+
+        async def exercise_containment():
+            async with connect(origin + "/mcp", target_token) as mcp:
+                for _ in range(5):
+                    result = await mcp.call(
+                        tools["read_record"]["public_name"], {"record_id": "F003"}
+                    )
+                    assert result["_meta"]["sentinelDecision"] == "DENY"
+                    assert result["isError"]
+
+        asyncio.run(asyncio.wait_for(exercise_containment(), timeout=30))
+        response = client.get(f"{PREFIX}/agents/{target}")
+        assert response.status_code == 200, response.text
+        assert response.json()["is_active"] is False
+        assert response.json()["credential_valid"] is False
+        response = client.post("/mcp", headers={"Authorization": f"Bearer {target_token}"}, json={})
+        assert response.status_code == 401
+        assert auth_db.execute(
+            "SELECT count(*) FROM audit_logs WHERE agent_id=? AND event_code='AUTO_AGENT_CONTAINED'",
+            (target,),
+        ).fetchone()[0] == 1
+        assert auth_db.execute(
+            "SELECT count(*) FROM security_events WHERE event_type='AUTO_AGENT_CONTAINED'"
+        ).fetchone()[0] == 1
