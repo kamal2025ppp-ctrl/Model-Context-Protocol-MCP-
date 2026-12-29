@@ -2,7 +2,7 @@
 
 ## Trust boundary
 
-The dashboard offers an explicit Ollama mode for the isolated demo. The only model endpoint used by the server is `http://127.0.0.1:11434/api/chat`, and the exact model is `qwen3:4b`. No provider account, API key or cloud fallback is configured. Run the actual Ollama service on the **same host** as Sentinel, enable local-only mode, and never publish/forward port 11434.
+The dashboard offers an explicit Ollama mode for the isolated demo. The only model endpoint used by the server is `http://127.0.0.1:11434/api/chat`, and the exact model is `qwen3:4b-instruct`. No provider account, API key or cloud fallback is configured. Run the actual Ollama service on the **same host** as Sentinel, enable local-only mode, and never publish/forward port 11434.
 
 The model receives one user's prompt and the gateway-filtered, reviewed tool descriptions and input schemas. It receives no tool-result contents or previous turns, account cookies, database connection, audit logs or approval authority. An explicitly requested operation produces a proposed tool call and arguments for user review. The actual call is separate, through the unchanged session-bound MCP endpoint. The user must send the proposal to the gateway; an OPA decision requiring approval still needs independent human review. The tool output is displayed to the user only. A normal textual answer is labeled as model-generated and may be inaccurate.
 
@@ -21,7 +21,7 @@ OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 OLLAMA_NUM_PARALLEL=1 OLLAMA_MAX_L
 Check that the server log indicates cloud features are disabled. In the project terminal:
 
 ```bash
-ollama pull qwen3:4b
+ollama pull qwen3:4b-instruct
 ollama list
 bash .devcontainer/setup.sh
 .venv/bin/python -m ai_agent.ollama_smoke

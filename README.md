@@ -1,5 +1,7 @@
 # MCP Sentinel — Integrated research prototype
 
+[دليل التشغيل المحلي على Windows](docs/windows-ar.md)
+
 Local graduation-project prototype: zero-trust gateway for MCP tools.
 
 **Milestone: database, administrative authentication, fixed RBAC, MCP registry, tool discovery, gateway preflight, OPA policy decisions, human approvals, inspected tool execution, security observability, analytics APIs, maintenance and backend validation.** The real Vue dashboard, independent official SDK client and bundled independent stdio tool server are implemented and covered by loopback integration tests. Do not use this prototype as a production security product.
