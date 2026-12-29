@@ -245,9 +245,9 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                             (canonical_json({"reason": error.code}), result["call_id"]),
                         )
                     result.update(decision="DENY", reason=error.code)
+            assess(db, result, agent, row, action, resource, dashboard_session)
             if result["decision"] == "DENY":
                 record_denial(db, result["call_id"], result["reason"])
-            assess(db, result, agent, row, action, resource, dashboard_session)
             if decision == "ALLOW":
                 mark_dispatch(db, result["call_id"], accepted_id)
         if decision == "ALLOW":

@@ -105,6 +105,7 @@ def scores(
         user = actor["user_id"]
         sql = """ FROM risk_scores r JOIN tool_calls c ON c.id=r.call_id
             JOIN agents g ON g.id=c.agent_id
+            JOIN risk_profiles v ON v.version=r.version
             LEFT JOIN approval_requests p ON p.call_id=c.id
             WHERE c.created_at>=?"""
         args = [timestamp(-86400 * days)]
@@ -141,6 +142,8 @@ def scores(
             args.append(band)
         fields = """SELECT r.call_id,r.server,r.version,r.points,r.score,r.band,
             c.agent_id,c.created_at,c.decision,p.id AS approval_id,
+            json_extract(v.settings,'$.weights') AS weights,
+            json_extract(v.settings,'$.limits') AS limits,
             CASE WHEN r.server IS NOT NULL THEN c.tool_name END AS tool"""
         rows = db.execute(
             fields + sql + " ORDER BY c.created_at DESC,c.id DESC LIMIT 20 OFFSET ?",
@@ -150,7 +153,12 @@ def scores(
         for row in rows:
             item = dict(row)
             item["points"] = json.loads(item["points"])
-            if role == "OPERATOR":
+            if role not in {"SECURITY_ADMIN", "APPROVER"}:
                 item.pop("approval_id")
+            for key in ("weights", "limits"):
+                if role in {"AUDITOR", "SECURITY_ADMIN"}:
+                    item[key] = json.loads(item[key])
+                else:
+                    item.pop(key)
             items.append(item)
         return {"items": items, "counts": counts}

@@ -103,8 +103,9 @@ function select(i){
           </summary>
           <p>{{tr('الوكيل','Agent')}} #{{item.agent_id}} · {{tr('الخادم','Server')}} {{item.server??'—'}} · {{tr('إصدار التقييم','Profile version')}} {{item.version}}</p>
           <p>{{tr('الاستدعاء','Call')}} <bdi>{{item.call_id}}</bdi></p>
+          <p v-if="item.limits">{{tr('حدود التصنيف وقت الطلب','Thresholds at admission')}} <bdi>{{item.limits.join(' / ')}}</bdi></p>
           <p v-if="item.approval_id">{{tr('طلب الموافقة','Approval')}} <bdi>{{item.approval_id}}</bdi></p>
-          <div class="grid"><div v-for="(n,i) in item.points" :key="i">{{factors[i]}} <b>+{{n}}</b></div></div>
+          <div class="grid"><div v-for="(n,i) in item.points" :key="i">{{factors[i]}} <b dir="ltr">+{{n}}<template v-if="item.weights"> / {{item.weights[i]}}</template></b></div></div>
         </details>
         <div class="bar">
           <button :disabled="!offset || busy" @click="load(offset-20)">{{tr('السابق','Previous')}}</button>
