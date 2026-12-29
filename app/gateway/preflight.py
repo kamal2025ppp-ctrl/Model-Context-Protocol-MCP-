@@ -16,6 +16,7 @@ from app.discovery.definitions import canonical_json, fingerprint, inspect_defin
 from app.gateway.context import current_tool, require_unchanged
 from app.gateway.execution import execute, mark_dispatch, settings
 from app.gateway.identity import gateway_agent, gateway_credential
+from app.gateway.risk import assess
 from app.inspection.responses import check_output_schema
 from app.policy_engine.store import active_policy
 from app.validators.arguments import validate_arguments
@@ -244,6 +245,7 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                             (canonical_json({"reason": error.code}), result["call_id"]),
                         )
                     result.update(decision="DENY", reason=error.code)
+            assess(db, result, agent, row, action, resource, dashboard_session)
             if result["decision"] == "DENY":
                 record_denial(db, result["call_id"], result["reason"])
             if decision == "ALLOW":
