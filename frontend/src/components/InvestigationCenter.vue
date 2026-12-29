@@ -122,14 +122,15 @@ async function closeCase(){
     <h3>MCP Sentinel · {{tr('قضية','Case')}} #{{report.case.id}} · {{label(report.case.severity)}}</h3>
     <p>{{tr('المحقق','Investigator')}} #{{report.case.investigator}} · {{report.case.opened}} · {{report.case.closed||tr('مفتوحة','Open')}}</p>
     <p v-if="report.case.closed">{{label(report.case.finding)}} · {{label(report.case.recommendation)}}</p>
-    <div class="card" :class="{warn:report.audit!=='VALID'||!report.snapshots_match}">
+    <div class="card" :class="{warn:report.audit!=='VALID'||!report.snapshots_match||!report.case_matches}">
      {{tr('سجل التدقيق','Audit log')}} · {{label(report.audit)}} — {{tr('بصمات الأدلة','Evidence fingerprints')}} · {{report.snapshots_match?tr('متطابقة','Matched'):tr('غير متطابقة','Mismatch')}}
+     <p v-if="!report.case_matches" role="alert">{{tr('بيانات القضية لا تطابق سجل التدقيق.','Case metadata does not match the audit log.')}}</p>
      <p>{{tr('التحقق محلي ويشمل اللقطات المحفوظة فقط. أضف لقطة جديدة لتوثيق أي تطورات.','Local verification of saved snapshots. Capture again to document later changes.')}}</p>
     </div>
     <h3>{{tr('التسلسل الزمني','Timeline')}} · UTC</h3>
     <ol><li v-for="(a,i) in timeline" :key="i">
       <bdi>{{a.created_at}}</bdi> · {{label(a.event_code)}} · {{label(a.outcome)}} <span v-if="a.user_id">#{{a.user_id}}</span>
-      <button v-if="a.call" @click="focus=report.evidence.findIndex(e=>e.call_id===a.call)">{{tr('العلاقات','Relationships')}} #{{a.call.slice(0,8)}}</button>
+      <button v-if="a.call" @click="focus=report.evidence.findLastIndex(e=>e.call_id===a.call)">{{tr('العلاقات','Relationships')}} #{{a.call.slice(0,8)}}</button>
       <small v-if="a.details?.approval_id">{{a.details.approval_id}}</small>
     </li></ol>
     <h3>{{tr('الأدلة وخريطة العلاقات','Evidence and relationships')}}</h3>
@@ -146,6 +147,7 @@ async function closeCase(){
         <div>{{label(c.decision)}} · {{c.reason_code}} · {{c.score??'—'}}/100</div>
         <div>{{label(c.execution_status)}} · {{label(c.response_status)}}</div>
        </div>
+       <p>{{tr('العملية','Action')}} · {{label(c.action)}} · {{tr('المالك وقت الطلب','Owner at admission')}} {{c.owner_at_admission??'—'}}</p>
        <p v-if="c.approval_id">{{tr('الموافقة','Approval')}} {{c.approval_id}} · {{c.approval_status}} · {{tr('المراجع','Reviewer')}} {{c.reviewer_id??'—'}}</p>
        <small>{{tr('بصمة السياسة','Policy digest')}} · {{c.policy_hash||'—'}}</small>
        <small>{{tr('تعريف الأداة','Definition')}} v{{c.definition_version??'—'}} · {{c.definition_hash||'—'}}</small>

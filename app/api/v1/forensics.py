@@ -231,7 +231,13 @@ def report(request: Request, number: Identifier, mode: Literal["view", "json", "
                 [number, record["call_id"], record["event_id"], record["captured"], data]
             )
             valid &= expected == record["digest"] == anchors.get(record["id"])
+        latest = db.execute(
+            """SELECT details_json FROM audit_logs WHERE object_ref=?
+            AND event_code IN ('CASE_OPEN','CASE_CLOSE') ORDER BY id DESC LIMIT 1""",
+            (f"case:{number}",),
+        ).fetchone()
         payload = {
+            "case_matches": bool(latest and json.loads(latest[0]) == current),
             "case": current,
             "evidence": records,
             "generated": timestamp(),
