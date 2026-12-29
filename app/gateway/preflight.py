@@ -245,6 +245,11 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                             (canonical_json({"reason": error.code}), result["call_id"]),
                         )
                     result.update(decision="DENY", reason=error.code)
+            channel = "DASHBOARD" if dashboard_session is not None else "MCP_BEARER"
+            actor = agent["owner_id"] if dashboard_session is not None else None
+            db.execute(
+                "INSERT INTO call_origins VALUES (?,?,?)", (result["call_id"], channel, actor)
+            )
             assess(db, result, agent, row, action, resource, dashboard_session)
             if result["decision"] == "DENY":
                 record_denial(db, result["call_id"], result["reason"])

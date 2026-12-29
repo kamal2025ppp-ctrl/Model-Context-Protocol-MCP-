@@ -19,6 +19,7 @@ from app.api.v1.approvals import router as approvals_router
 from app.api.v1.auth import router
 from app.api.v1.chat import router as chat_router
 from app.api.v1.discovery import router as discovery_router
+from app.api.v1.forensics import router as forensics_router
 from app.api.v1.maintenance import router as maintenance_router
 from app.api.v1.notifications import router as notifications_router
 from app.api.v1.observability import router as observability_router
@@ -146,6 +147,7 @@ def create_app(
     app.include_router(agents_router, prefix="/api/v1")
     app.include_router(servers_router, prefix="/api/v1")
     app.include_router(discovery_router, prefix="/api/v1")
+    app.include_router(forensics_router, prefix="/api/v1")
     app.include_router(policies_router, prefix="/api/v1")
     app.include_router(approvals_router, prefix="/api/v1")
     app.include_router(observability_router, prefix="/api/v1")
