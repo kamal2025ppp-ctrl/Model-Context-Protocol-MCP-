@@ -3,7 +3,8 @@ param(
     [string]$Directory = "",
     [switch]$Resume,
     [switch]$Rebuild,
-    [switch]$Ollama
+    [switch]$Ollama,
+    [switch]$Clean
 )
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
@@ -12,6 +13,7 @@ if (-not (Get-Command opa -ErrorAction SilentlyContinue) -and
     (-not $OpaFromEnv -or -not (Test-Path $OpaFromEnv -PathType Leaf))) {
     throw "OPA 1.23.0 must be on PATH or set MCP_SENTINEL_OPA_EXECUTABLE to its executable."
 }
+if ($Resume -and $Clean) { throw 'Clean mode requires a new directory.' }
 if ($Resume -and -not $Directory) {
     throw "Provide the previous directory with -Directory when resuming."
 }
@@ -50,6 +52,7 @@ if (-not $Directory) {
 }
 $LaunchArgs = @("-m","app.demo","--directory",$Directory,"--port",$Port)
 if ($Resume) { $LaunchArgs += "--resume" }
+if ($Clean) { $LaunchArgs += "--clean" }
 $PreviousMode = $env:MCP_SENTINEL_OLLAMA
 try {
     if ($Ollama) {
