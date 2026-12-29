@@ -50,12 +50,13 @@ def test_clean_demo_has_no_synthetic_calls(tmp_path):
         import pytest
 
         pytest.skip("OPA is required for demo preparation")
-    path, _, _, _ = asyncio.run(
-        prepare(tmp_path / "clean", "local-test-password-123", clean=True)
-    )
+    path, _, _, _ = asyncio.run(prepare(tmp_path / "clean", "local-test-password-123", clean=True))
     with Database(path).session() as db:
         for table in ("tool_calls", "approval_requests"):
             assert db.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
-        assert db.execute(
-            "SELECT count(*) FROM audit_logs WHERE event_code='DEMO_FIXTURE'"
-        ).fetchone()[0] == 0
+        assert (
+            db.execute(
+                "SELECT count(*) FROM audit_logs WHERE event_code='DEMO_FIXTURE'"
+            ).fetchone()[0]
+            == 0
+        )
