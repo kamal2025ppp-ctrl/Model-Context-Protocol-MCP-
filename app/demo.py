@@ -5,6 +5,7 @@ import asyncio
 import json
 import os
 import secrets
+import shutil
 import sys
 from pathlib import Path
 from uuid import uuid4
@@ -376,7 +377,15 @@ def main():
         (path.parent / ".sentinel-demo.json").write_text(
             json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
         )
-    if args.codespaces or args.clean:
+    if args.clean:
+        tool_root = path.parent / "independent"
+        shutil.copytree(
+            ROOT / "mcp_servers" / "independent",
+            tool_root,
+            ignore=shutil.ignore_patterns("data", "__pycache__", "*.pyc"),
+        )
+        asyncio.run(setup_independent(path, profiles, tool_root))
+    elif args.codespaces:
         asyncio.run(setup_independent(path, profiles, ROOT / "mcp_servers" / "independent"))
     print("Isolated demo: check the database for actual and fixture history.", flush=True)
     if args.clean:
