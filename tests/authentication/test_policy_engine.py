@@ -430,8 +430,9 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
             auth_db.execute("UPDATE response_rules SET review_score=100")
             assert call("F001", review)["_meta"]["sentinelDecision"] == "ALLOW"
             assert call("F001", review)["_meta"]["sentinelDecision"] == "DENY"
-        with monkeypatch.context() as patch:
-            patch.setattr(app.state, "direct_review", True)
+        previous_review = app.state.direct_review
+        try:
+            app.state.direct_review = True
             held = call("F001")["_meta"]
             assert held["sentinelDecision"] == "REQUIRE_APPROVAL"
             identifier = held["sentinelApprovalId"]
@@ -440,6 +441,8 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
             approvals.review(auth_db, reviewer_id, identifier, "Reviewed", "APPROVED")
             assert call("F001", identifier)["_meta"]["sentinelDecision"] == "ALLOW"
             assert call("F001", identifier)["_meta"]["sentinelDecision"] == "DENY"
+        finally:
+            app.state.direct_review = previous_review
         blocked = call("F005")
         assert blocked["isError"]
         assert blocked["_meta"]["sentinelResponseStatus"] == "BLOCKED"

@@ -43,13 +43,15 @@
  <section>
   <div class="bar"><b id="subject"></b><button id="remove" data-i="remove"></button></div>
   <div id="scroll">
-   <div id="welcome"><small dir="ltr">MCP / 01</small><h1 data-i="welcome"></h1><p data-i="hint"></p></div>
+   <div id="welcome"><small dir="ltr">MCP SENTINEL</small><h1 data-i="welcome"></h1><p data-i="hint"></p></div>
    <div id="messages" role="log"></div>
   </div>
   <div class="dock">
    <div id="suggestions"></div>
+   <div id="guard" data-i="guard" hidden></div>
    <form id="composer" autocomplete="off">
     <input id="prompt" dir="auto" required maxlength="180" spellcheck="false">
+    <small id="count" dir="ltr"></small>
     <button class="primary" data-i="send"></button>
    </form>
    <footer id="notice" role="status"></footer>

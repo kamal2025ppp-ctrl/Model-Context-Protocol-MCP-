@@ -13,7 +13,7 @@ Set-Location (Join-Path $PSScriptRoot "..")
 if ($CheckModel -and -not $Ollama) { throw "Use -CheckModel together with -Ollama." }
 if ($Protected -and -not $Directory) { $Directory = "data/private-lab" }
 $OpaFromEnv = $env:MCP_SENTINEL_OPA_EXECUTABLE
-if (-not (Get-Command opa -ErrorAction SilentlyContinue) -and
+if (-not $Protected -and -not (Get-Command opa -ErrorAction SilentlyContinue) -and
     (-not $OpaFromEnv -or -not (Test-Path $OpaFromEnv -PathType Leaf))) {
     throw "OPA 1.23.0 must be on PATH or set MCP_SENTINEL_OPA_EXECUTABLE to its executable."
 }
@@ -23,6 +23,9 @@ if ($Resume -and -not $Directory) {
 }
 if ($Directory -and -not $Resume -and (Test-Path -LiteralPath $Directory)) {
     throw "Directory exists. To reopen a previous demo, add -Resume. No files were replaced."
+}
+if ($Protected) {
+    $VerifiedOpa = & (Join-Path $PSScriptRoot "resolve-opa.ps1")
 }
 if (-not (Test-Path ".venv\Scripts\python.exe")) {
     $DefaultPython = Get-Command python.exe -ErrorAction SilentlyContinue
@@ -60,6 +63,7 @@ if ($Protected) { $LaunchArgs += "--protected" }
 if ($Clean) { $LaunchArgs += "--clean" }
 $PreviousMode = $env:MCP_SENTINEL_OLLAMA
 try {
+    if ($Protected) { $env:MCP_SENTINEL_OPA_EXECUTABLE = $VerifiedOpa }
     if ($Ollama) {
         $Models = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 8 -MaximumRedirection 0
         if ($Models.models.name -notcontains 'qwen3:4b-instruct') {
@@ -76,4 +80,5 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Demo stopped with exit code $LASTEXITCODE" }
 } finally {
     $env:MCP_SENTINEL_OLLAMA = $PreviousMode
+    $env:MCP_SENTINEL_OPA_EXECUTABLE = $OpaFromEnv
 }

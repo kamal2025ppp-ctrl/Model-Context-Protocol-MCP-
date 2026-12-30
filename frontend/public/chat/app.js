@@ -7,9 +7,32 @@ const copy = {
   ollamaMode: ['Qwen3 4B · نموذج محلي', 'Qwen3 4B · Local model'],
   modelHint: ['اكتب طلبك بالعربية أو الإنجليزية. يختار النموذج أداة واحدة ويعرضها للمراجعة قبل التنفيذ.', 'Write a request in Arabic or English. Review the proposed tool before execution.'],
   planning: ['جارٍ استدعاء النموذج المحلي…', 'Waiting for the local model…'],
-  proposed: ['فهمت طلبك. اضغط تأكيد الطلب للتحقق من صلاحياتك وتنفيذه إذا سمحت البوابة.', 'Request understood. Confirm to check permissions and execute only if the gateway permits.'],
-  dispatch: ['تأكيد الطلب', 'Confirm request'],
-  answer: ['رد النموذج المحلي', 'Local model response'],
+  proposed: ['راجع العملية أدناه. لم تُرسل إلى البوابة بعد. قد تُنفّذ فور التأكيد إذا سمحت السياسة.', 'Review the operation below. It has not been sent. Confirmation can execute it immediately if permitted.'],
+  cancel: ['إلغاء الاقتراح', 'Cancel proposal'],
+  cancelled: ['ألغيت الاقتراح. لم تُستدعَ أي أداة.', 'Proposal cancelled. No tool was called.'],
+  contained: ['رُفض الطلب وعُزل الوكيل. انتهت جلساته وأُبطلت موافقاته. راجع مسؤول الأمن قبل إعادة الاتصال.', 'Denied and contained. Sessions and approvals revoked. Contact security before reconnecting.'],
+  toolUnavailable: ['لا توجد أداة واحدة مطابقة لهذا الطلب. راجع الوكيل والأدوات المتاحة. لم يُرسل الطلب إلى النموذج.', 'No unique tool matches. Check the agent and its tools. Nothing was sent to the model.'],
+  modelDisabled: ['النموذج المحلي غير مفعّل على الخادم. شغّل المشروع مع ‎-Ollama‎ أو اختر المحاكاة.', 'Local model disabled. Launch with -Ollama or select simulation.'],
+  modelBusy: ['النموذج مشغول بطلب آخر. حاول بعد قليل.', 'Model busy with another request. Try again shortly.'],
+  guard: ['لا ترسل كلمات مرور أو بيانات حقيقية. نتائج الأدوات لا تُعاد إلى النموذج.', 'Keep credentials and real data out of chat. Tool results stay out of the model.'],
+  proposalLabel: ['اقتراح بانتظار قرارك', 'Proposal for your review'],
+  gatewayLabel: ['قرار البوابة', 'Gateway decision'],
+  safetyLabel: ['حماية البيانات', 'Data protection'],
+  approvalLabel: ['متابعة الموافقة البشرية', 'Human review'],
+  operation: ['العملية', 'Operation'],
+  read_record: ['قراءة سجل', 'Read record'],
+  create_record: ['إنشاء سجل', 'Create record'],
+  update_record: ['تعديل سجل', 'Update record'],
+  get_status: ['حالة المختبر', 'Lab status'],
+  record: ['السجل', 'Record'],
+  value: ['القيمة المطلوبة', 'Requested value'],
+  evidence: ['معرّف الاستدعاء', 'Call ID'],
+  reviewId: ['رقم طلب الموافقة', 'Approval ID'],
+  aiPlaceholder: ['اكتب سؤالك أو طلبك…', 'Ask a question or request an operation…'],
+  directReview: ['تتطلب هذه العملية موافقة بشرية لأن الطلب من عميل MCP مباشر. لم تُنفّذ بعد.', 'Direct MCP calls require human review. Nothing has run yet.'],
+  riskReview: ['تجاوز الطلب حد المخاطر ويحتاج إلى موافقة بشرية. لم تُنفّذ العملية.', 'Risk threshold reached. Human review required before execution.'],
+  dispatch: ['تأكيد وإرسال إلى البوابة', 'Confirm and send to gateway'],
+  answer: ['رد النموذج المحلي · لم تُستدعَ أداة', 'Local model response · No tool called'],
   privateMessage: ['محتوى غير محفوظ', 'Content not retained'],
   dlpBlocked: ['حُجبت الرسالة قبل إرسالها إلى النموذج لأسباب أمنية. أعد صياغتها دون بيانات حساسة أو أوامر لتجاوز الصلاحيات.', 'Message blocked before reaching the model for security reasons. Remove sensitive data or policy overrides.'],
   dlpResponseBlocked: ['حُجب رد النموذج لأسباب أمنية. لطلب تعديل استخدم صيغة «عدّل السجل F002 إلى Demo update».', 'Model response blocked for security reasons. For changes use “Update record F002 to Demo update”.'],
@@ -52,6 +75,7 @@ const copy = {
 }
 
 const $ = id => document.getElementById(id)
+let isolated = false
 let lang = 0, modelMode = false, gateway, tools = [], threads = [], current, counter = 0, busy = false
 const embedded = window.parent !== window && new URLSearchParams(location.search).has('dashboard')
 if (embedded) {
@@ -115,6 +139,42 @@ function create() {
   render()
 }
 
+function proposal(article, turn) {
+  const box = add(article, 'div', '')
+  box.className = 'proposal'
+  const operation = turn.plan.name.split('.').at(-1)
+  const field = (label, value) => {
+    const field = add(box, 'div', '')
+    add(field, 'span', t(label))
+    add(field, 'bdi', String(value))
+  }
+  field('operation', ['read_record','create_record','update_record','get_status'].includes(operation)
+    ? t(operation) : turn.plan.name)
+  field('tools', turn.plan.name)
+  if (turn.plan.args.record_id) field('record', turn.plan.args.record_id)
+  if (turn.plan.args.value != null) field('value', turn.plan.args.value)
+  const details = add(box, 'details', '')
+  add(details, 'summary', t('details'))
+  add(details, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'ltr'
+  const actions = add(article, 'div', '')
+  actions.className = 'choice'
+  const confirm = add(actions, 'button', t('dispatch'), () => {
+    if (turn.state === 'proposed') execute(turn.input, turn.plan, undefined, turn)
+  })
+  confirm.className = 'primary'
+  add(actions, 'button', t('cancel'), () => {
+    if (turn.state !== 'proposed' || busy) return
+    turn.state = 'cancelled'
+    delete turn.plan
+    render(true)
+    $('prompt').focus()
+  }).className = 'cancel-proposal'
+}
+
+function counterText() {
+  $('count').textContent = $('prompt').value.length + ' / ' + $('prompt').maxLength
+}
+
 function render(preserveScroll = false) {
   const scroll = $('scroll').scrollTop
   document.documentElement.lang = lang ? 'en' : 'ar'
@@ -131,17 +191,23 @@ function render(preserveScroll = false) {
   }
   if (!current) return
   for (const id of ['exit', 'create', 'remove', 'prompt']) $(id).disabled = busy
-  $('composer').querySelector('button').disabled = busy
+  $('composer').querySelector('button').disabled = busy || isolated
+  $('prompt').disabled = busy || isolated
+  $('guard').hidden = !modelMode
+  $('suggestions').hidden = isolated
   $('prompt').maxLength = modelMode ? 1000 : 180
-  $('prompt').placeholder = t('placeholder')
-  $('prompt').setAttribute('aria-label', t('placeholder'))
+  $('prompt').placeholder = t(modelMode ? 'aiPlaceholder' : 'placeholder')
+  $('prompt').setAttribute('aria-label', $('prompt').placeholder)
   if ($('prompt').value !== current.draft) $('prompt').value = current.draft
+  counterText()
   $('welcome').hidden = !!current.turns.length
-  $('notice').textContent = busy ? t(current.turns.at(-1)?.state === 'planning' ? 'planning' : 'running') : t('privacy')
+  $('notice').textContent = isolated ? t('contained') : busy ? t(current.turns.at(-1)?.state === 'planning' ? 'planning' : 'running') : t('privacy')
   for (const id of ['history', 'tools', 'suggestions', 'messages']) $(id).replaceChildren()
   for (const thread of threads) {
-    const title = thread.turns[0]?.input || t('chat') + ' ' + thread.number
+    const title = t('chat') + ' ' + thread.number
+    const actionable = thread.turns.some(item => ['approved','proposed'].includes(item.state))
     const button = add($('history'), 'button', title, () => { current = thread; render() })
+    if (actionable) button.classList.add('needs-action')
     if (thread === current) {
       button.setAttribute('aria-current', 'true')
       $('subject').textContent = title
@@ -151,6 +217,7 @@ function render(preserveScroll = false) {
   for (const pair of copy.examples) {
     add($('suggestions'), 'button', pair[lang], () => {
       $('prompt').value = current.draft = pair[lang]
+      counterText()
       $('prompt').focus()
     })
   }
@@ -161,18 +228,25 @@ function render(preserveScroll = false) {
     const status = turn.retryAt
       ? t(turn.state).replace('{time}', new Date(turn.retryAt).toLocaleTimeString(lang ? 'en' : 'ar'))
       : t(turn.state)
-    add(article, 'b', status)
+    const label = turn.state === 'proposed' ? 'proposalLabel'
+      : ['dlpBlocked','dlpResponseBlocked','modelCooldown'].includes(turn.state) ? 'safetyLabel'
+      : liveApprovalStates.has(turn.state) ? 'approvalLabel' : turn.id != null ? 'gatewayLabel' : null
+    if (label) add(article, 'small', t(label))
+    const message = turn.state === 'waiting' && turn.review ? t(turn.review) : status
+    add(article, 'b', message)
     if (turn.output != null) add(article, 'pre', turn.output).dir = 'auto'
-    if (turn.plan) {
+    if (turn.state === 'proposed') proposal(article, turn)
+    else if (turn.plan) {
       const details = add(article, 'details', '')
       add(details, 'summary', t('details'))
-      add(details, 'code', turn.plan.name + (turn.id != null ? '  /  #' + turn.id : '')).dir = 'ltr'
-      if (turn.state === 'proposed') add(details, 'pre', JSON.stringify(turn.plan.args, null, 2)).dir = 'auto'
-    }
-    if (turn.state === 'proposed') {
-      add(article, 'button', t('dispatch'), () => execute(turn.input, turn.plan, undefined, turn))
+      add(details, 'code', turn.plan.name).dir = 'ltr'
+      if (turn.id != null) {
+        add(details, 'span', t('evidence'))
+        add(details, 'code', String(turn.id)).dir = 'ltr'
+      }
     }
     if (turn.approval) {
+      add(article, 'span', t('reviewId')).className = 'review-label'
       add(article, 'code', turn.approval).className = 'approval'
       if (embedded) {
         if (turn.statusUnavailable) add(article, 'p', t('approvalStatusFailed')).setAttribute('role', 'status')
@@ -197,7 +271,7 @@ const approvalStates = new Map([
 ])
 let pollRunning = false, pollTimer, stopped = false
 async function pollApprovals() {
-  if (!embedded || stopped || pollRunning || busy || document.hidden) return
+  if (!embedded || isolated || stopped || pollRunning || busy || document.hidden) return
   const pending = threads.flatMap(thread => thread.turns).filter(turn =>
     turn.approval && liveApprovalStates.has(turn.state)).slice(0, 16)
   if (!pending.length) return
@@ -206,7 +280,7 @@ async function pollApprovals() {
   pollRunning = true
   try {
     const statuses = await gateway.approvalStatuses(snapshot.map(item => item.id))
-    if (stopped) return
+    if (stopped || isolated) return
     for (const {turn, state, id} of snapshot) {
       if (turn.state !== state || turn.approval !== id || busy) continue
       const next = approvalStates.get(statuses[id]) || 'unavailable'
@@ -215,7 +289,7 @@ async function pollApprovals() {
       turn.statusUnavailable = false
     }
   } catch {
-    if (stopped) return
+    if (stopped || isolated) return
     for (const {turn, state, id} of snapshot) {
       if (turn.state !== state || turn.approval !== id || busy) continue
       changed ||= !turn.statusUnavailable
@@ -236,7 +310,7 @@ function schedulePoll() {
 }
 
 async function execute(input, plan, approval, existing) {
-  if (busy || (embedded && approval && (existing?.state !== 'approved' || existing.statusUnavailable))) return
+  if (busy || isolated || (embedded && approval && (existing?.state !== 'approved' || existing.statusUnavailable))) return
   const turn = existing || { input, plan }
   turn.state = plan ? 'running' : 'unsupported'
   if (!existing) current.turns.push(turn)
@@ -247,6 +321,23 @@ async function execute(input, plan, approval, existing) {
       const result = interpret(await gateway.call(plan, approval))
       if (result.state === 'pending' && approval) result.approval = approval
       Object.assign(turn, result)
+      if (result.state === 'contained') {
+        isolated = true
+        clearTimeout(pollTimer)
+        gateway.close()
+        for (const thread of threads) {
+          thread.draft = ''
+          for (const item of thread.turns) {
+            if (item.state === 'proposed') {
+              item.state = 'cancelled'
+              delete item.plan
+            } else if (liveApprovalStates.has(item.state)) {
+              item.state = 'invalidated'
+              item.used = true
+            }
+          }
+        }
+      }
       if (embedded) turn.statusUnavailable = false
     } catch {
       turn.state = 'unknown'
@@ -280,7 +371,10 @@ async function askModel(input) {
     if (error.message === 'MODEL_COOLDOWN') turn.retryAt = Date.now() + error.seconds * 1000
     turn.state = error.message === 'DLP_BLOCKED' ? 'dlpBlocked'
       : error.message === 'DLP_RESPONSE_BLOCKED' ? 'dlpResponseBlocked'
-      : error.message === 'MODEL_COOLDOWN' ? 'modelCooldown' : 'modelFailed'
+      : error.message === 'MODEL_COOLDOWN' ? 'modelCooldown'
+      : error.message === 'CHAT_TOOL_UNAVAILABLE' ? 'toolUnavailable'
+      : error.message === 'OLLAMA_DISABLED' ? 'modelDisabled'
+      : error.message === 'OLLAMA_BUSY' ? 'modelBusy' : 'modelFailed'
   }
   busy = false
   render()
@@ -317,11 +411,11 @@ $('remove').onclick = () => {
   if (current) render()
   else create()
 }
-$('prompt').oninput = event => { current.draft = event.target.value }
+$('prompt').oninput = event => { current.draft = event.target.value; counterText() }
 $('composer').onsubmit = event => {
   event.preventDefault()
   const input = current.draft.trim()
-  if (busy || !input) return
+  if (isolated || busy || !input) return
   current.draft = ''
   if (modelMode) askModel(input)
   else execute(input, planFor(input, tools))
