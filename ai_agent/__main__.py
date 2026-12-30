@@ -13,10 +13,16 @@ from ai_agent.providers import HttpProvider
 from mcp_client.client import DEFAULT_ENDPOINT, connect, validate_endpoint
 
 
+async def confirm_tool(name, args):
+    print(json.dumps({"tool": name, "arguments": args}, ensure_ascii=True, indent=2))
+    answer = await asyncio.to_thread(input, "Submit this exact request to Sentinel? Type yes: ")
+    return answer.strip() == "yes"
+
+
 async def console(args, token, key):
     provider = HttpProvider(args.provider, args.model, key, protected=(token,))
     async with connect(args.endpoint, token) as gateway:
-        agent = Agent(gateway, provider, protected=(token, key))
+        agent = Agent(gateway, provider, protected=(token, key), confirm=confirm_tool)
         print("Connected to MCP Sentinel. /resume after dashboard approval; /cancel; /exit.")
         while True:
             prompt = (await asyncio.to_thread(input, "You: ")).strip()
@@ -56,9 +62,7 @@ def main():
     try:
         args.endpoint = validate_endpoint(args.endpoint)
         print("Synthetic laboratory only. The selected external API receives your task,")
-        print(
-            "authorized tool descriptions/schemas and released tool results. API charges may apply."
-        )
+        print("authorized tool descriptions/schemas and status receipts. API charges may apply.")
         print("Do not enter confidential or real personal data. Each task has separate context.")
         if input("Continue with this data transfer? Type yes: ").strip() != "yes":
             return 0

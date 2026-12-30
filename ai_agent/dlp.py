@@ -33,6 +33,7 @@ FIELD = re.compile(rf"^(?:{LABEL})$")
 ASSIGNMENT = re.compile(rf"(?<!\w)(?:{LABEL})[\s\"']*(?:[:=：]|\bis\b|\b(?:هو|هي)\b)\s*[\"']?\S")
 LABELED_TOKEN = re.compile(rf"(?<!\w)(?:{LABEL})\s+[^\s:;=]{{0,127}}[0-9@!$%*+_#][^\s]{{0,127}}")
 CREDENTIAL = re.compile(
+    r"sntl_[a-z0-9_-]{24,}|"
     r"-----begin [a-z0-9 -]*private key-----|"
     r"(?<!\w)bearer\s+[a-z0-9_.+/=-]{12,}|"
     r"(?<![a-z0-9_-])(?:sk-[a-z0-9_-]{12,}|gh[pousr]_[a-z0-9]{15,}|"

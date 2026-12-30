@@ -422,7 +422,8 @@ def test_independent_server(auth_path, auth_db, tmp_path, monkeypatch):
                             finish = "tool_calls"
                         else:
                             assert body["messages"][-1]["role"] == "tool"
-                            assert "structuredContent" in body["messages"][-1]["content"]
+                            receipt = json.loads(body["messages"][-1]["content"])
+                            assert receipt == {"status": "succeeded", "result_withheld": True}
                             message = {"role": "assistant", "content": "Synthetic model answer"}
                             finish = "stop"
                         return httpx.Response(

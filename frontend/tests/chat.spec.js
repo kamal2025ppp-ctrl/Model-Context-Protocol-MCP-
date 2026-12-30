@@ -159,6 +159,9 @@ test('dashboard chat delegates only owned agents and preserves the session on mi
 
 test('approvers cannot open or invoke dashboard chat', async ({page}) => {
   await login(page,'demo-approver')
+  await expect(page.locator('.response-launch')).toHaveCount(0)
+  const restricted = await page.request.get('/api/v1/threat-response',{headers:await contextHeaders(page)})
+  expect(restricted.status()).toBe(403)
   await expect(page.getByTestId('chat-menu')).toHaveCount(0)
   await expect(page.getByTestId('chat-bubble')).toHaveCount(0)
   expect((await page.request.get('/api/v1/chat/agents',{headers:await contextHeaders(page)})).status()).toBe(403)
@@ -216,4 +219,24 @@ test('Qwen mode previews an untrusted proposal before the live gateway decides',
   await expect(frame.locator('article').last()).toHaveAttribute('data-state','denied')
   expect(requested).toBe(1)
   await expect(frame.locator('article pre')).toHaveCount(0)
+})
+
+test('response controls follow the signed-in role and validate settings', async ({page}) => {
+  await login(page, 'demo-security')
+  await page.locator('.response-launch').click()
+  const dialog = page.locator('dialog[aria-labelledby="response-title"]')
+  await expect(dialog.getByTestId('response-mode')).toBeVisible()
+  const threshold = dialog.locator('input[name=threshold]')
+  await expect(threshold).toBeEnabled()
+  await threshold.fill('1')
+  expect(await threshold.evaluate(el => el.validity.rangeUnderflow)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})
+
+test('response configuration is read-only for the auditor', async ({page}) => {
+  await login(page, 'demo-auditor')
+  await page.locator('.response-launch').click()
+  await expect(page.locator('dialog[open] input[name=threshold]')).toBeDisabled()
+  await expect(page.locator('dialog[open] button[type=submit]')).toHaveCount(0)
 })

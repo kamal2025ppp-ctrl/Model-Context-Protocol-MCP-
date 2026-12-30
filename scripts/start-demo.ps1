@@ -4,10 +4,14 @@ param(
     [switch]$Resume,
     [switch]$Rebuild,
     [switch]$Ollama,
+    [switch]$Protected,
+    [switch]$CheckModel,
     [switch]$Clean
 )
 $ErrorActionPreference = "Stop"
 Set-Location (Join-Path $PSScriptRoot "..")
+if ($CheckModel -and -not $Ollama) { throw "Use -CheckModel together with -Ollama." }
+if ($Protected -and -not $Directory) { $Directory = "data/private-lab" }
 $OpaFromEnv = $env:MCP_SENTINEL_OPA_EXECUTABLE
 if (-not (Get-Command opa -ErrorAction SilentlyContinue) -and
     (-not $OpaFromEnv -or -not (Test-Path $OpaFromEnv -PathType Leaf))) {
@@ -52,6 +56,7 @@ if (-not $Directory) {
 }
 $LaunchArgs = @("-m","app.demo","--directory",$Directory,"--port",$Port)
 if ($Resume) { $LaunchArgs += "--resume" }
+if ($Protected) { $LaunchArgs += "--protected" }
 if ($Clean) { $LaunchArgs += "--clean" }
 $PreviousMode = $env:MCP_SENTINEL_OLLAMA
 try {
@@ -61,6 +66,10 @@ try {
             throw "Run ollama pull qwen3:4b-instruct first."
         }
         $env:MCP_SENTINEL_OLLAMA = "1"
+        if ($CheckModel) {
+            & $Python -m ai_agent.ollama_smoke
+            if ($LASTEXITCODE -ne 0) { throw "Local model verification failed. Startup stopped." }
+        }
     }
     Write-Host "Demo directory: $Directory"
     & $Python @LaunchArgs

@@ -39,6 +39,7 @@ def overview(request: Request, offset: Annotated[int, Query(ge=0, le=1000000)] =
         ).fetchall()
         return {
             "enabled": enabled(),
+            "direct_review": request.app.state.direct_review,
             "rules": rules(db),
             "items": [dict(row) for row in rows[:20]],
             "more": len(rows) > 20,

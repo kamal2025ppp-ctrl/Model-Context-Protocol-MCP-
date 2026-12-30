@@ -191,8 +191,10 @@ async def admit(request, rpc_id, name, arguments, session_id, approval_id=None):
                     decision, reason = "DENY", error.code
             dashboard_session = getattr(request.state, "dashboard_session_id", None)
             snapshot = calculate(db, reason, agent, row, action, resource, dashboard_session)
-            if decision == "ALLOW" and enabled():
-                if needs_review(db, snapshot[0], approval_id, agent["id"]):
+            if decision == "ALLOW":
+                if dashboard_session is None and request.app.state.direct_review:
+                    decision, reason = "REQUIRE_APPROVAL", "DIRECT_REVIEW"
+                elif enabled() and needs_review(db, snapshot[0], approval_id, agent["id"]):
                     decision, reason = "REQUIRE_APPROVAL", "RISK_REVIEW"
             accepted_id = None
             if decision == "REQUIRE_APPROVAL" and approval_id is not None:

@@ -60,3 +60,29 @@ def test_clean_demo_has_no_synthetic_calls(tmp_path):
             ).fetchone()[0]
             == 0
         )
+
+
+def test_private_account_bootstrap(tmp_path):
+    import pytest
+
+    from ai_agent.dlp import DLPError, dlp_guard
+    from app.authentication.passwords import verify_password
+    from app.demo import prepare, private_credentials
+    from app.policy_engine.opa import OpaEngine
+
+    passwords = private_credentials()
+    assert len(set(passwords.values())) == 5
+    for password in passwords.values():
+        with pytest.raises(DLPError):
+            dlp_guard("hello " + password)
+    if OpaEngine().executable is None:
+        pytest.skip("OPA is required for demo preparation")
+    path, _, _, _ = asyncio.run(
+        prepare(tmp_path / "private", passwords["demo-admin"], clean=True, passwords=passwords)
+    )
+    with Database(path).session() as db:
+        accounts = db.execute("SELECT username,password_hash FROM users").fetchall()
+        assert len(accounts) == 5
+        for name, encoded in accounts:
+            assert verify_password(passwords[name], encoded)
+        assert db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] == 0

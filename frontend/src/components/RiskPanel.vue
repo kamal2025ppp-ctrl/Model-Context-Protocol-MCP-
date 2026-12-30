@@ -74,7 +74,7 @@ function select(i){
         <h2 id="risk-title">{{tr('مخاطر استدعاءات الأدوات','Tool call risk')}}</h2>
         <button :aria-label="tr('إغلاق','Close')" @click="modal.close()"><X :size="18"/></button>
       </div>
-      <p>{{tr('الدرجة استشارية من ١٠٠. قرار البوابة مستقل عنها. تشمل البيانات الطلبات المسجلة بعد تفعيل التقييم فقط.','Advisory score out of 100. Gateway decisions are independent. Only calls recorded since activation are included.')}}</p>
+      <p>{{tr('الدرجة من ١٠٠. عند تفعيل الاستجابة الآلية قد تتطلب العملية المسموحة مراجعة إضافية. لا تمنح الدرجة أي صلاحيات.','Score out of 100. Automated response can add a review to an allowed operation. Scores never grant access.')}}</p>
       <p v-if="session.user.role==='OPERATOR'">{{tr('تظهر استدعاءات وكلائك فقط.','Only your agents’ calls appear here.')}}</p>
       <p v-if="session.user.role==='APPROVER'">{{tr('تظهر الطلبات المعلّقة التي يمكنك مراجعتها فقط.','Only pending requests eligible for your review appear here.')}}</p>
       <p v-if="error" role="alert">{{error}}</p>
