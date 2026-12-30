@@ -1,4 +1,4 @@
-"""Advisory scoring inside the admission transaction, independent of authorization."""
+"""Compute one risk snapshot before dispatch and persist it with the final decision."""
 
 import json
 
@@ -11,18 +11,17 @@ def profile(db):
     return {"version": row["version"], **json.loads(row["settings"])}
 
 
-def assess(db, result, agent, row, action, resource, dashboard_session):
+def calculate(db, reason, agent, row, action, resource, dashboard_session):
     config = profile(db)
-    call = result["call_id"]
     recent, denied, older = db.execute(
         """SELECT count(*) FILTER(WHERE created_at>=?),
         count(*) FILTER(WHERE decision='DENY' AND created_at>=?),
         count(*) FILTER(WHERE decision='DENY' AND created_at<?)
-        FROM tool_calls WHERE agent_id=? AND id<>? AND created_at>=?""",
-        (timestamp(-60), timestamp(-300), timestamp(-300), agent["id"], call, timestamp(-86400)),
+        FROM tool_calls WHERE agent_id=? AND created_at>=?""",
+        (timestamp(-60), timestamp(-300), timestamp(-300), agent["id"], timestamp(-86400)),
     ).fetchone()
     sensitive = row is None or row["tool_id"] in config["tools"]
-    integrity = action is None or result["reason"] in {
+    integrity = action is None or reason in {
         "DEFINITION_CHANGED",
         "DEFINITION_INVALID",
         "RESOURCE_INVALID",
@@ -49,6 +48,12 @@ def assess(db, result, agent, row, action, resource, dashboard_session):
     score = sum(points)
     band = sum(score > limit for limit in config["limits"])
     version = config["version"]
+    return score, band, version, points
+
+
+def assess(db, result, agent, row, snapshot):
+    call = result["call_id"]
+    score, band, version, points = snapshot
     server = row["server_id"] if row else None
     db.execute(
         "INSERT INTO risk_scores VALUES (?,?,?,?,?,?,?)",

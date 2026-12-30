@@ -166,6 +166,8 @@ async def _post(request: Request):
                 "sentinelCallId": decision["call_id"],
                 "sentinelDecision": decision["decision"],
             }
+            if decision.get("contained"):
+                metadata["sentinelContained"] = True
             if decision["approval_id"]:
                 metadata["sentinelApprovalId"] = decision["approval_id"]
             if "execution_status" in decision:

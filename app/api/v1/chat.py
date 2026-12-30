@@ -21,6 +21,7 @@ from app.gateway.identity import gateway_agent, gateway_credential
 from app.gateway.visibility import visible_tools
 from app.mcp_adapter.stdio_pool import PROTOCOL
 from app.security import model_dlp
+from app.services.agents import AVAILABLE
 
 router = APIRouter(prefix="/chat", tags=["Demo chat"])
 
@@ -29,7 +30,7 @@ router = APIRouter(prefix="/chat", tags=["Demo chat"])
 def agents(request: Request):
     with authorized_session(request, "agents.manage") as (db, actor):
         rows = db.execute(
-            """SELECT id,name FROM agents WHERE owner_id=? AND is_active=1
+            f"""SELECT id,name FROM agents a WHERE owner_id=? AND {AVAILABLE}
             ORDER BY name,id""",
             (actor["user_id"],),
         )

@@ -44,7 +44,7 @@ class TestAuditIntegrity(unittest.TestCase):
             migrate(db, directory)
             append(db)
             expected = tuple(db.execute("SELECT * FROM audit_logs").fetchone())
-            self.assertEqual(migrate(db), [11, 12, 13, 14])
+            self.assertEqual(migrate(db), [11, 12, 13, 14, 15])
             self.assertEqual(tuple(db.execute("SELECT * FROM audit_logs").fetchone()), expected)
             self.assertEqual(verify(db)["status"], "VALID")
 

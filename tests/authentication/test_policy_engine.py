@@ -417,6 +417,19 @@ def test_gateway_policy_decisions_with_stdio(auth_path, auth_db, tmp_path, engin
         assert approved["_meta"]["sentinelExecutionStatus"] == "SUCCEEDED"
         assert call("F002", approval_id)["_meta"]["sentinelDecision"] == "DENY"
         assert approvals.detail(auth_db, approval_id)["status"] == "CONSUMED"
+        with monkeypatch.context() as patch:
+            patch.setenv("MCP_SENTINEL_AUTO_CONTAIN", "1")
+            auth_db.execute("UPDATE response_rules SET review_score=1, threshold=50")
+            escalated = call("F001")
+            assert escalated["_meta"]["sentinelDecision"] == "REQUIRE_APPROVAL"
+            review = escalated["_meta"]["sentinelApprovalId"]
+            assert approvals.detail(auth_db, review)["reason_code"] == "RISK_REVIEW"
+            assert approvals.detail(auth_db, review)["execution_status"] == "NOT_SENT"
+            approvals.review(auth_db, reviewer_id, review, "Reviewed", "APPROVED")
+            assert call("F003", review)["_meta"]["sentinelDecision"] == "DENY"
+            auth_db.execute("UPDATE response_rules SET review_score=100")
+            assert call("F001", review)["_meta"]["sentinelDecision"] == "ALLOW"
+            assert call("F001", review)["_meta"]["sentinelDecision"] == "DENY"
         blocked = call("F005")
         assert blocked["isError"]
         assert blocked["_meta"]["sentinelResponseStatus"] == "BLOCKED"

@@ -13,6 +13,7 @@ from app.authentication.tokens import timestamp
 from app.database.manager import Database
 from app.discovery import store as discovery
 from app.discovery.definitions import fingerprint, inspect_definition
+from app.gateway.threat_response import contain
 from app.main import create_app
 from app.maintenance import retention
 from app.policy_engine import store as policies
@@ -327,3 +328,24 @@ def test_requester_status_is_read_only_and_session_bound(auth_path, pending):
             assert db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] == 1
         assert first.post(PREFIX + "/auth/logout", headers=headers).status_code in {200, 204}
         assert first.post(status, headers=headers, json=body).status_code == 401
+
+
+@pytest.mark.parametrize("approved", [True, False])
+def test_hold_invalidates_live_approvals(auth_db, pending, monkeypatch, approved):
+    monkeypatch.setenv("MCP_SENTINEL_AUTO_CONTAIN", "1")
+    item, ctx, _, _ = pending
+    if approved:
+        store.review(auth_db, reviewer(auth_db), item["id"], "Reviewed", "APPROVED")
+    auth_db.execute("UPDATE response_rules SET threshold=2")
+    for index in range(2):
+        call = str(uuid4())
+        auth_db.execute(
+            """INSERT INTO tool_calls
+            (id,agent_id,rpc_id,tool_name,arguments_hash,decision,reason_code,execution_status,
+            response_status,created_at)
+            VALUES (?,?,'1','missing',?,'DENY','TOOL_NOT_AVAILABLE','NOT_SENT','ERROR',?)""",
+            (call, ctx["agent_id"], "0" * 64, timestamp()),
+        )
+        result = {"decision": "DENY", "call_id": call, "reason": "TOOL_NOT_AVAILABLE"}
+        assert contain(auth_db, ctx["agent_id"], result) == bool(index)
+    assert store.detail(auth_db, item["id"])["status"] == "INVALIDATED"

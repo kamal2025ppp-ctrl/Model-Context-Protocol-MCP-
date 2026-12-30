@@ -4,6 +4,8 @@ import pytest
 
 # Field names verified against section 3.9 of the approved report.
 FIELDS = {
+    "response_rules": "id version threshold window_seconds hold_minutes review_score",
+    "agent_holds": "agent_id call_id started_at until_at released_at reason rule_version",
     "call_origins": "call_id channel actor",
     "investigations": "id investigator severity opened closed finding recommendation",
     "evidence": "id case_id call_id event_id captured snapshot digest",
