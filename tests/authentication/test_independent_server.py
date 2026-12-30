@@ -551,10 +551,12 @@ def test_independent_server(auth_path, auth_db, tmp_path, monkeypatch):
         assert response.json()["credential_valid"] is False
         response = client.post("/mcp", headers={"Authorization": f"Bearer {target_token}"}, json={})
         assert response.status_code == 401
-        assert auth_db.execute(
+        audit_count = auth_db.execute(
             "SELECT count(*) FROM audit_logs WHERE agent_id=? AND event_code='AUTO_AGENT_CONTAINED'",
             (target,),
-        ).fetchone()[0] == 1
-        assert auth_db.execute(
+        ).fetchone()[0]
+        event_count = auth_db.execute(
             "SELECT count(*) FROM security_events WHERE event_type='AUTO_AGENT_CONTAINED'"
-        ).fetchone()[0] == 1
+        ).fetchone()[0]
+        assert audit_count == 1
+        assert event_count == 1
