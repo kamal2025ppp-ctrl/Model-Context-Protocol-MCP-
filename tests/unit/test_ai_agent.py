@@ -83,6 +83,17 @@ class TestAgent(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(answer.status, "STOPPED")
             self.assertFalse(gate.calls)
 
+    async def test_operator_can_stop_before_gateway(self):
+        async def decline(name, args):
+            self.assertEqual(name, "server.read_record")
+            self.assertEqual(args, {"record_id": "F001"})
+            return False
+
+        gate = Gateway(result())
+        agent = Agent(gate, Model(proposal()), confirm=decline)
+        self.assertEqual((await agent.run("read")).status, "CANCELLED")
+        self.assertFalse(gate.calls)
+
     async def test_allowed_and_released(self):
         model = Model(proposal(), Reply("answer"))
         gate = Gateway(result())
@@ -92,9 +103,8 @@ class TestAgent(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(answer.call_ids, ("1",))
         self.assertEqual(gate.calls, [("server.read_record", {"record_id": "F001"}, None)])
         evidence = json.loads(model.requests[1][2][0].result)
-        self.assertEqual(
-            evidence, {"structuredContent": {"record_id": "F001", "value": "synthetic"}}
-        )
+        self.assertEqual(evidence, {"status": "succeeded", "result_withheld": True})
+        self.assertNotIn("synthetic", model.requests[1][2][0].result)
         self.assertNotIn("_meta", model.requests[1][2][0].result)
 
     async def test_denied_blocked_and_uncertain_stop_without_followup(self):
@@ -270,9 +280,10 @@ class TestProviders(unittest.IsolatedAsyncioTestCase):
                 tools = (Tool("tool_1", "test", "synthetic tool", SCHEMA),)
                 received = await provider.complete("read", tools, ())
                 self.assertEqual(json.loads(received.call.arguments), {"record_id": "F001"})
-                final = await provider.complete(
-                    "read", tools, (Exchange(received, '{"value":"ok"}'),)
-                )
+                history = (Exchange(received, '{"value":"private-lab-data"}'),)
+                final = await provider.complete("read", tools, history)
+                self.assertNotIn("private-lab-data", json.dumps(requests))
+                self.assertIn("result_withheld", json.dumps(requests[1]))
                 self.assertEqual(final.text, "ok")
                 if kind == "openai":
                     self.assertFalse(requests[0]["parallel_tool_calls"])

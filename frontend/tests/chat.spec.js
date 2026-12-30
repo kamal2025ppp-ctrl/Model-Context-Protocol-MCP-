@@ -8,6 +8,8 @@ test('fail closed on incomplete results, unapproved content and ambiguous tools'
   const result = { content: [{type:'text', text:'private'}], isError:false,
     _meta:{sentinelCallId:42, sentinelDecision:'ALLOW', sentinelExecutionStatus:'SUCCEEDED'} }
   expect(interpret(result).output).toBeUndefined()
+  const hold = {_meta:{sentinelDecision:'DENY',sentinelContained:true,sentinelCallId:42}}
+  expect(interpret(hold)).toEqual({id:42,state:'contained'})
   result._meta.sentinelResponseStatus = 'BLOCKED'
   expect(interpret(result)).toEqual({id:42,state:'blocked'})
   expect(planFor('Read F001', ['s1.read_record','s2.read_record'])).toBeNull()
@@ -159,6 +161,9 @@ test('dashboard chat delegates only owned agents and preserves the session on mi
 
 test('approvers cannot open or invoke dashboard chat', async ({page}) => {
   await login(page,'demo-approver')
+  await expect(page.locator('.response-launch')).toHaveCount(0)
+  const restricted = await page.request.get('/api/v1/threat-response',{headers:await contextHeaders(page)})
+  expect(restricted.status()).toBe(403)
   await expect(page.getByTestId('chat-menu')).toHaveCount(0)
   await expect(page.getByTestId('chat-bubble')).toHaveCount(0)
   expect((await page.request.get('/api/v1/chat/agents',{headers:await contextHeaders(page)})).status()).toBe(403)
@@ -211,9 +216,41 @@ test('Qwen mode previews an untrusted proposal before the live gateway decides',
   await frame.locator('#composer button').click()
   await expect(frame.locator('article').last()).toHaveAttribute('data-state','proposed')
   await expect(frame.locator('article pre')).toContainText('F003')
+  const card = frame.locator('article').last()
+  await expect(card.locator('.proposal')).toBeVisible()
+  await expect(card.locator('.proposal bdi').last()).toHaveText('F003')
+  await expect(card.locator('.proposal bdi').nth(1)).toHaveText(tool)
   expect(requested).toBe(0)
-  await frame.locator('article button').click()
+  await card.locator('.cancel-proposal').click()
+  await expect(card).toHaveAttribute('data-state','cancelled')
+  expect(requested).toBe(0)
+  await page.setViewportSize({width:390,height:820})
+  await frame.locator('#prompt').fill('Read record F003')
+  await frame.locator('#composer button').click()
+  await expect(card).toHaveAttribute('data-state','proposed')
+  expect(await frame.locator('html').evaluate(e => e.scrollWidth <= e.clientWidth)).toBeTruthy()
+  await card.locator('.choice button.primary').click()
   await expect(frame.locator('article').last()).toHaveAttribute('data-state','denied')
   expect(requested).toBe(1)
   await expect(frame.locator('article pre')).toHaveCount(0)
+})
+
+test('response controls follow the signed-in role and validate settings', async ({page}) => {
+  await login(page, 'demo-security')
+  await page.locator('.response-launch').click()
+  const dialog = page.locator('dialog[aria-labelledby="response-title"]')
+  await expect(dialog.getByTestId('response-mode')).toBeVisible()
+  const threshold = dialog.locator('input[name=threshold]')
+  await expect(threshold).toBeEnabled()
+  await threshold.fill('1')
+  expect(await threshold.evaluate(el => el.validity.rangeUnderflow)).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect(dialog).toBeHidden()
+})
+
+test('response configuration is read-only for the auditor', async ({page}) => {
+  await login(page, 'demo-auditor')
+  await page.locator('.response-launch').click()
+  await expect(page.locator('dialog[open] input[name=threshold]')).toBeDisabled()
+  await expect(page.locator('dialog[open] button[type=submit]')).toHaveCount(0)
 })

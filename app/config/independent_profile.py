@@ -14,7 +14,10 @@ PROFILE_KEY = "independent_tools"
 def add_profile(directory: Path, tool_root: Path, executable: Path) -> Path:
     directory = directory.resolve(strict=True)
     marker = directory / ".sentinel-demo.json"
-    if json.loads(marker.read_text(encoding="utf-8")) != {"format": "sentinel-demo-v1"}:
+    if json.loads(marker.read_text(encoding="utf-8")) not in (
+        {"format": "sentinel-demo-v1"},
+        {"format": "sentinel-protected-v1"},
+    ):
         raise ValueError("Only a completed isolated demo is supported")
     catalog = directory / "profiles.json"
     if catalog.is_symlink() or not catalog.is_file():

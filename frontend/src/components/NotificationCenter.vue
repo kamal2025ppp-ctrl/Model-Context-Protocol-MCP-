@@ -17,6 +17,7 @@ const labels = computed(()=>({
   UNAUTHORIZED_TOOL_CALL:tr('استدعاء غير مصرح به','Unauthorized tool call'),
   INVALID_ARGUMENTS:tr('مدخلات أداة غير صالحة','Invalid tool arguments'),
   SECURITY_EVENT:tr('تنبيه أمني','Security alert'),
+  AUTO_AGENT_CONTAINED:tr('عزل تلقائي لوكيل','Agent automatically contained'),
   RISK_HIGH:tr('استدعاء مرتفع المخاطر','High-risk call'),
   RISK_CRITICAL:tr('استدعاء حرج','Critical-risk call'),
   REQUEST_PENDING:tr('طلب ينتظر مراجعتك','Request awaiting review'),

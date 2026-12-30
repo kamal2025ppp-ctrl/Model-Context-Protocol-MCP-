@@ -22,7 +22,8 @@ GRANTS = {
 WINDOW = 30 * 86400
 EVENTS = """SELECT 'events' AS page, e.id AS ref,
     CASE WHEN event_type IN ('RISK_HIGH','RISK_CRITICAL','AUDIT_INTEGRITY_FAILED',
-        'SECURITY_CONTROL_FAILURE','UNAUTHORIZED_TOOL_CALL','INVALID_ARGUMENTS')
+        'SECURITY_CONTROL_FAILURE','UNAUTHORIZED_TOOL_CALL','INVALID_ARGUMENTS',
+        'AUTO_AGENT_CONTAINED')
         THEN event_type ELSE 'SECURITY_EVENT' END AS kind,
     severity AS priority,created_at AS stamp,review_status AS state,e.id AS source_id
     FROM security_events e WHERE created_at>=:since"""
@@ -50,7 +51,7 @@ def source(db, actor, params):
             SERVERS
             + " AND outcome='FAILED' UNION ALL "
             + EVENTS
-            + " AND event_type IN ('SECURITY_CONTROL_FAILURE','AUDIT_INTEGRITY_FAILED')"
+            + " AND event_type IN ('SECURITY_CONTROL_FAILURE','AUDIT_INTEGRITY_FAILED','AUTO_AGENT_CONTAINED')"
         )
     if role == "OPERATOR":
         require_permission(db, actor, "servers.read")

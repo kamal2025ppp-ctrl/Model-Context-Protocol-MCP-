@@ -21,6 +21,7 @@ from ai_agent.dlp import dlp_guard
 
 MAX_TOOLS = 64
 MAX_CALLS = 4
+RECEIPT = '{"status":"succeeded","result_withheld":true}'
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,7 @@ def catalog(items):
 
 
 def released(result):
-    """Only the gateway's explicitly released content may reach the model."""
+    """Validate released data locally before creating a content-free receipt."""
     if not isinstance(result, dict) or not isinstance(result.get("_meta"), dict):
         raise AgentError("INVALID_GATEWAY_RESULT")
     metadata = result["_meta"]
@@ -111,7 +112,8 @@ def approval_identifier(value):
 class Agent:
     """One task at a time; pending approvals are memory-only and require explicit resume."""
 
-    def __init__(self, gateway: Gateway, provider: Provider, *, protected=()):
+    def __init__(self, gateway: Gateway, provider: Provider, *, protected=(), confirm=None):
+        self._confirm = confirm
         self._gateway = gateway
         self._provider = provider
         self._protected = tuple(protected)
@@ -226,6 +228,8 @@ class Agent:
             key = (tool.name, encode(args, MAX_ARGS))
             if key in self._seen or any(item.reply.call.id == call.id for item in self._history):
                 return self._finish("REPEATED_TOOL_CALL")
+            if self._confirm is not None and await self._confirm(tool.name, args) is not True:
+                return self._finish("CANCELLED")
             self._seen.add(key)
             self._calls += 1
             outcome = await self._dispatch(tool.name, Reply(reply.text, call))
@@ -279,5 +283,5 @@ class Agent:
             dlp_guard(content, self._protected)
         except AgentError:
             return self._finish("RESULT_NOT_RELEASED", call_id=call_id)
-        self._history.append(Exchange(reply, content))
+        self._history.append(Exchange(reply, RECEIPT))
         return None

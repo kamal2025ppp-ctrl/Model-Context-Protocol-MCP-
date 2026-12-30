@@ -23,6 +23,9 @@ def candidates(db):
         row[0]
         for row in db.execute(
             """SELECT c.id FROM tool_calls c WHERE c.created_at<?
+            AND NOT EXISTS (SELECT 1 FROM agent_holds h WHERE h.call_id=c.id
+                AND h.released_at IS NULL AND (h.until_at IS NULL OR h.until_at>
+                strftime('%Y-%m-%dT%H:%M:%fZ','now')))
             AND NOT EXISTS (SELECT 1 FROM evidence x JOIN investigations i ON i.id=x.case_id
                 WHERE x.call_id=c.id AND i.closed IS NULL)
             AND c.execution_status<>'DISPATCHED' AND c.decision<>'PENDING'

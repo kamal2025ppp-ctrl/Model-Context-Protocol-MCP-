@@ -88,7 +88,7 @@ export class Gateway {
         paused.seconds = Number.isInteger(delay) && delay > 0 && delay <= 120 ? delay : 120
         throw paused
       }
-      if (error === 'DLP_BLOCKED' || error === 'DLP_RESPONSE_BLOCKED') throw new Error(error)
+      if (['DLP_BLOCKED','DLP_RESPONSE_BLOCKED','CHAT_TOOL_UNAVAILABLE','OLLAMA_DISABLED','OLLAMA_BUSY'].includes(error)) throw new Error(error)
       throw new Error('model')
     }
     return response.json()
@@ -143,6 +143,7 @@ export function interpret(result) {
   const reason = result.content?.[0]?.text
   switch (meta.sentinelDecision) {
     case 'DENY':
+      if (meta.sentinelContained === true) return { id, state: 'contained' }
       return { id, state: new Map([
         ['APPROVAL_PENDING', 'pending'], ['APPROVAL_REJECTED', 'rejected'],
         ['APPROVAL_EXPIRED', 'expired'], ['APPROVAL_INVALIDATED', 'invalidated'],
@@ -150,8 +151,9 @@ export function interpret(result) {
       ]).get(reason) || 'denied' }
     case 'REQUIRE_APPROVAL': {
       const approval = meta.sentinelApprovalId
+      const review = reason === 'RISK_REVIEW' ? 'riskReview' : reason === 'DIRECT_REVIEW' ? 'directReview' : undefined
       return typeof approval === 'string' && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/.test(approval)
-        ? { id, state: 'waiting', approval } : { id, state: 'unknown' }
+        ? { id, state: 'waiting', approval, review } : { id, state: 'unknown' }
     }
     case 'ALLOW': {
       if (meta.sentinelResponseStatus === 'BLOCKED') return { id, state: 'blocked' }

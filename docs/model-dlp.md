@@ -7,7 +7,7 @@ service. A matching request is rejected in full; it is not masked and silently
 sent to the provider. The shared scanner in `ai_agent/dlp.py` is called on the
 actual outbound JSON in the Ollama, OpenAI and Claude adapters. The CLI agent
 also checks its initial task, reviewed catalog, model proposals and
-gateway-released tool results before they can become further model input.
+released results locally. Model history receives a fixed status receipt only.
 Provider authentication credentials are still sent in their intended HTTP
 authentication headers for cloud APIs, never as model message content.
 

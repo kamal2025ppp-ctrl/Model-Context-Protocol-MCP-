@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from ai_agent.contracts import AgentError, decode
 from ai_agent.dlp import DLPError, dlp_guard
 from ai_agent.engine import catalog
-from ai_agent.instructions import matches_demo_request
+from ai_agent.instructions import matches_demo_request, requested_operation
 from ai_agent.ollama import OllamaPlanner
 from app.approvals import store as approvals
 from app.authentication.browser_context import csrf_cookie
@@ -21,6 +21,7 @@ from app.gateway.identity import gateway_agent, gateway_credential
 from app.gateway.visibility import visible_tools
 from app.mcp_adapter.stdio_pool import PROTOCOL
 from app.security import model_dlp
+from app.services.agents import AVAILABLE
 
 router = APIRouter(prefix="/chat", tags=["Demo chat"])
 
@@ -29,7 +30,7 @@ router = APIRouter(prefix="/chat", tags=["Demo chat"])
 def agents(request: Request):
     with authorized_session(request, "agents.manage") as (db, actor):
         rows = db.execute(
-            """SELECT id,name FROM agents WHERE owner_id=? AND is_active=1
+            f"""SELECT id,name FROM agents a WHERE owner_id=? AND {AVAILABLE}
             ORDER BY name,id""",
             (actor["user_id"],),
         )
@@ -140,7 +141,17 @@ async def plan(request: Request, agent_id: int, body: Prompt):
                 if await asyncio.to_thread(verify_password, body.prompt, encoded):
                     raise DLPError("DLP_KNOWN_SECRET")
             user_input = False
-            tools = catalog(await visible_tools(request))
+            operation = requested_operation(body.prompt)
+            tools = ()
+            if operation:
+                tools = tuple(
+                    tool
+                    for tool in catalog(await visible_tools(request))
+                    if tool.name.rsplit(".", 1)[-1] == operation[0]
+                )
+                if len(tools) != 1:
+                    raise AuthError(409, "CHAT_TOOL_UNAVAILABLE")
+
             # Recheck the actual user data + reviewed metadata after asynchronous discovery.
             # The complete account list stays inside this process, never in a model request.
             check(
@@ -155,7 +166,9 @@ async def plan(request: Request, agent_id: int, body: Prompt):
             reply = await OllamaPlanner().propose(body.prompt, tools, protected=protected)
             result = {"text": reply.text, "plan": None}
             if reply.call is not None:
-                tool = next(item for item in tools if item.alias == reply.call.alias)
+                if len(tools) != 1 or tools[0].alias != reply.call.alias:
+                    raise DLPError("MODEL_INTENT_MISMATCH", output=True)
+                tool = tools[0]
                 args = decode(reply.call.arguments)
                 if not matches_demo_request(body.prompt, tool.name, args):
                     raise DLPError("MODEL_INTENT_MISMATCH", output=True)

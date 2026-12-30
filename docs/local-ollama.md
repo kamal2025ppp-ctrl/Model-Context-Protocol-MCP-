@@ -4,7 +4,7 @@
 
 The dashboard offers an explicit Ollama mode for the isolated demo. The only model endpoint used by the server is `http://127.0.0.1:11434/api/chat`, and the exact model is `qwen3:4b-instruct`. No provider account, API key or cloud fallback is configured. Run the actual Ollama service on the **same host** as Sentinel, enable local-only mode, and never publish/forward port 11434.
 
-The model receives one user's prompt and the gateway-filtered, reviewed tool descriptions and input schemas. It receives no tool-result contents or previous turns, account cookies, database connection, audit logs or approval authority. An explicitly requested operation produces a proposed tool call and arguments for user review. The actual call is separate, through the unchanged session-bound MCP endpoint. The user must send the proposal to the gateway; an OPA decision requiring approval still needs independent human review. The tool output is displayed to the user only. A normal textual answer is labeled as model-generated and may be inaccurate.
+The model receives one prompt and at most one matching gateway-filtered tool description and schema. A greeting carries no tool catalog. Ambiguous matches stop before inference. It receives no tool-result contents or previous turns, account cookies, database connection, audit logs or approval authority. An explicitly requested operation produces a proposed tool call and arguments for user review. The actual call is separate, through the unchanged session-bound MCP endpoint. The user must send the proposal to the gateway; an OPA decision requiring approval still needs independent human review. The tool output is displayed to the user only. A normal textual answer is labeled as model-generated and may be inaccurate.
 
 This is a local-model experiment using synthetic data. The fixed loopback URL and application checks do not independently prove an arbitrary process listening on that port is trusted. Run only an authentic Ollama installation on an isolated host. If Codespaces is the host, inference occurs on that cloud-hosted VM, not on your personal PC. This feature is not an enterprise DLP solution or an external-provider privacy layer. See [the DLP scope and limitations](model-dlp.md) for the local pre-model filter.
 
@@ -28,7 +28,7 @@ bash .devcontainer/setup.sh
 MCP_SENTINEL_OLLAMA=1 bash .devcontainer/restart.sh
 ```
 
-The smoke test uses two requests against the real local model, including a structured tool proposal. It never invokes a tool. An error or incomplete response is a failed test, not a reason to silently use the simulation.
+The smoke test uses three requests against the real local model, including a structured tool proposal. It never invokes a tool. An error or incomplete response is a failed test, not a reason to silently use the simulation.
 
 In the dashboard, sign in with the demo admin, open Agent chat, choose Inventory Agent and select Qwen3 4B. Test a greeting, then read F001 (allow), read F003 (deny), and update F002 with a synthetic value (requires approval). Review the proposed name and arguments before dispatch and check the audit record. Model output can vary. Compare the actual proposal to the user task instead of assuming the model chooses correctly. No model receives the tool result, even on a subsequent prompt.
 

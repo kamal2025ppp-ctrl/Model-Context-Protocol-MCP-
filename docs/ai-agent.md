@@ -45,7 +45,7 @@ client tools. Model IDs and API access depend on the user's account. This phase
 does not make API calls during automated tests or buy credits.
 
 The API receives the current natural-language task, descriptions and schemas of
-authorized tools, and gateway-released result data. The CLI requires explicit
+authorized tools, model-proposed arguments and a status receipt. Tool-result contents stay local. The console asks for confirmation of each proposed call before submission. The CLI requires explicit
 consent and is for synthetic lab data only. Provider fees and data handling
 policies apply. Known local and API credentials and recognized sensitive data
 are blocked from model payloads. See [the DLP scope and limitations](model-dlp.md).

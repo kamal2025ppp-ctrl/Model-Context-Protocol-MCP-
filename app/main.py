@@ -28,6 +28,7 @@ from app.api.v1.readiness import router as readiness_router
 from app.api.v1.risk import router as risk_router
 from app.api.v1.roles import router as roles_router
 from app.api.v1.servers import router as servers_router
+from app.api.v1.threat_response import router as response_router
 from app.api.v1.users import router as users_router
 from app.authentication.errors import AuthError
 from app.authentication.rate_limit import LoginLimiter
@@ -104,6 +105,7 @@ def create_app(
     app.state.rate_guard = RateGuard()
     app.state.ollama_enabled = demo_mode and os.environ.get("MCP_SENTINEL_OLLAMA") == "1"
     app.state.ollama_lock = asyncio.Lock()
+    app.state.direct_review = os.environ.get("MCP_SENTINEL_DIRECT_REVIEW") == "1"
     app.state.opa = OpaEngine()
     app.state.origin = origin
     app.state.codespace_demo = codespace_demo
@@ -132,6 +134,12 @@ def create_app(
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["X-Frame-Options"] = "SAMEORIGIN"
+        response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+        response.headers["Content-Security-Policy"] = (
+            "frame-ancestors 'self'; object-src 'none'; base-uri 'none'"
+        )
         return response
 
     @app.get("/api/v1/health", tags=["Health"])
@@ -155,6 +163,7 @@ def create_app(
     app.include_router(maintenance_router, prefix="/api/v1")
     app.include_router(notifications_router, prefix="/api/v1")
     app.include_router(readiness_router, prefix="/api/v1")
+    app.include_router(response_router, prefix="/api/v1")
     app.include_router(risk_router, prefix="/api/v1")
     if demo_mode:
         app.include_router(chat_router, prefix="/api/v1")

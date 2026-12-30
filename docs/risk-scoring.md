@@ -1,4 +1,6 @@
-# Advisory risk scoring
+# Risk scoring
+
+With [threat response](threat-response.md) enabled, reaching the configured score adds independent human review to otherwise permitted calls. Without that control the score is advisory.
 
 Open Risk assessment in the signed-in sidebar. The four counters cover the selected
 time window, agent, server and exact public tool name. Select a level to filter

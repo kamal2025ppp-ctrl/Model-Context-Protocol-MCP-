@@ -8,7 +8,10 @@ from app.audit.registry import record_registry
 from app.authentication.errors import AuthError
 from app.authentication.tokens import new_token, timestamp, token_hash
 
-PUBLIC = """a.id,a.owner_id,a.name,a.expires_at,a.is_active,a.created_at,
+AVAILABLE = """a.is_active=1 AND NOT EXISTS (
+    SELECT 1 FROM agent_holds h WHERE h.agent_id=a.id AND h.released_at IS NULL
+    AND (h.until_at IS NULL OR h.until_at>strftime('%Y-%m-%dT%H:%M:%fZ','now')))"""
+PUBLIC = f"""a.id,a.owner_id,a.name,a.expires_at,({AVAILABLE}) AS is_active,a.created_at,
 u.is_active AS owner_active"""
 JOIN = " FROM agents a JOIN users u ON u.id=a.owner_id"
 
@@ -100,6 +103,13 @@ def set_status(db: sqlite3.Connection, actor: int, agent_id: int, active: bool) 
     old = get_agent(db, agent_id)
     if active:
         _owner(db, old["owner_id"])
+        held = db.execute(
+            """SELECT 1 FROM agent_holds WHERE agent_id=? AND released_at IS NULL
+            AND (until_at IS NULL OR until_at>?)""",
+            (agent_id, timestamp()),
+        ).fetchone()
+        if held:
+            raise AuthError(409, "AGENT_CONTAINED")
     db.execute("UPDATE agents SET is_active=? WHERE id=?", (int(active), agent_id))
     if not active or active != old["is_active"]:
         invalidate(db, agent_id)
@@ -143,7 +153,7 @@ def require_agent(db: sqlite3.Connection, authorization: str | None) -> dict:
         "SELECT "
         + PUBLIC
         + JOIN
-        + " WHERE a.token_hash=? AND a.expires_at>? AND a.is_active=1 AND u.is_active=1"
+        + f" WHERE a.token_hash=? AND a.expires_at>? AND u.is_active=1 AND {AVAILABLE}"
     )
     row = db.execute(sql, (digest, timestamp())).fetchone()
     if row is None:

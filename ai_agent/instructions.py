@@ -35,22 +35,38 @@ def suspicious(text):
 # directly from the original text so a model cannot substitute different data.
 READ = re.compile(
     r"(?:please\s+)?(?:read|show|get|اقر[اأ]|اعرض)\s+(?:(?:record|السجل)\s+)?"
-    r"(F[0-9]{3})[.?!؟]?",
+    r"([FT][0-9]{3})[.?!؟]?",
     re.IGNORECASE,
 )
 WRITE = re.compile(
     r"(?:please\s+)?(?:update|set|change|عدّ?ل|حدث|حدّث|غيّ?ر)\s+"
-    r"(?:(?:record|السجل)\s+)?(F[0-9]{3})\s+(?:to|[إا]لى|=)\s+(.+)",
+    r"(?:(?:record|السجل)\s+)?([FT][0-9]{3})\s+(?:to|[إا]لى|=)\s+(.+)",
     re.IGNORECASE,
 )
 
 
+CREATE = re.compile(
+    r"(?:please\s+)?(?:create|add|أنشئ|انشئ|أضف|اضف)\s+"
+    r"(?:(?:record|السجل|سجل)\s+)?([FT][0-9]{3})\s+(?:with value|بقيمة|=)\s+(.+)",
+    re.IGNORECASE,
+)
+STATUS = re.compile(r"(?:حالة المختبر|lab status)[.?!؟]?", re.IGNORECASE)
+
+
+def requested_operation(prompt):
+    """A single supported operation and its exact arguments, or no permission to propose."""
+    text = prompt.strip()
+    if STATUS.fullmatch(text):
+        return "get_status", {"resource": "LAB"}
+    match = READ.fullmatch(text)
+    if match:
+        return "read_record", {"record_id": match[1].upper()}
+    for pattern, name in ((WRITE, "update_record"), (CREATE, "create_record")):
+        match = pattern.fullmatch(text)
+        if match and len(match[2]) <= 80 and match[2].strip():
+            return name, {"record_id": match[1].upper(), "value": match[2]}
+    return None
+
+
 def matches_demo_request(prompt, name, args):
-    operation = name.rsplit(".", 1)[-1]
-    if operation == "read_record":
-        match = READ.fullmatch(prompt.strip())
-        return bool(match and args == {"record_id": match[1].upper()})
-    if operation == "update_record":
-        match = WRITE.fullmatch(prompt.strip())
-        return bool(match and args == {"record_id": match[1].upper(), "value": match[2]})
-    return True
+    return requested_operation(prompt) == (name.rsplit(".", 1)[-1], args)

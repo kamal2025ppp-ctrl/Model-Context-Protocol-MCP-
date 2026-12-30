@@ -51,5 +51,10 @@ class SessionRegistry:
             raise AuthError(404, "SESSION_INVALID")
         return session
 
+    def revoke_agent(self, agent_id: int):
+        for key, session in list(self.sessions.items()):
+            if session.agent_id == agent_id:
+                self.close(key)
+
     def close(self, session_id: str):
         self.sessions.pop(session_id, None)

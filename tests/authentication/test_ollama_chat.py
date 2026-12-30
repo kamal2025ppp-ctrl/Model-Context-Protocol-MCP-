@@ -96,6 +96,15 @@ def test_ollama_plan_requires_session_and_does_not_dispatch(auth_path, auth_db, 
             "text": "",
             "plan": {"name": "lab.read_record", "args": {"record_id": "F001"}},
         }
+
+        async def ambiguous(request):
+            entries = await visible(request)
+            return [*entries, {**entries[0], "name": "other.read_record"}]
+
+        monkeypatch.setattr(chat, "visible_tools", ambiguous)
+        conflict = client.post(path + "/plan", headers=headers, json=body)
+        assert conflict.status_code == 409
+        assert conflict.json() == {"error": "CHAT_TOOL_UNAVAILABLE"}
         assert requests == ["Read F001"]
         assert auth_db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] == 0
         assert client.post("/api/v1/auth/logout", headers=headers).status_code in {200, 204}
@@ -123,6 +132,7 @@ def test_dlp_rejects_before_planner_and_never_logs_raw_data(auth_path, auth_db, 
         if prompt == "Read F003":
             return Reply("", Call.build("call2", tools[0].alias, {"record_id": "F001"}))
         if prompt == "Show status":
+            assert not tools
             return Reply("email: example-user@example.test")
         return Reply("مرحبا")
 
@@ -231,7 +241,8 @@ def test_dlp_rejects_before_planner_and_never_logs_raw_data(auth_path, auth_db, 
         paused = client.post(path + "/plan", headers=headers, json={"prompt": "Read F001"})
         assert paused.status_code == 429
         assert 29 <= int(paused.headers["retry-after"]) <= 30
-        assert len(requests) == len(discovery) == 3
+        assert len(requests) == 3
+        assert len(discovery) == 2  # General questions carry no tool catalog.
         for table, column in (("audit_logs", "event_code"), ("security_events", "event_type")):
             rows = auth_db.execute(
                 f"SELECT details_json FROM {table} WHERE {column}='MODEL_COOLDOWN'"

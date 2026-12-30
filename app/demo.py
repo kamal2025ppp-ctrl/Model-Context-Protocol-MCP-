@@ -18,6 +18,7 @@ from app.authentication.bootstrap import bootstrap_admin
 from app.authentication.passwords import hash_password
 from app.authentication.tokens import timestamp
 from app.config.codespaces import codespace_origin
+from app.config.protected_demo import check_profiles, restart_private_lab
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
@@ -42,7 +43,7 @@ ACCOUNTS = (
 )
 
 
-async def prepare(directory: Path, password: str, *, clean: bool = False):
+async def prepare(directory: Path, password: str, *, clean: bool = False, passwords=None):
     # A new directory is mandatory; never seed a database selected by environment variables.
     verify_engine(OpaEngine(), trusted_source())
     directory = directory.resolve()
@@ -67,7 +68,12 @@ async def prepare(directory: Path, password: str, *, clean: bool = False):
     with database.session(write=True) as db:
         ids = {
             username: users.create_user(
-                db, admin, username, display, hash_password(password), role
+                db,
+                admin,
+                username,
+                display,
+                hash_password(passwords[username] if passwords else password),
+                role,
             )["id"]
             for username, display, role in ACCOUNTS
         }
@@ -333,6 +339,13 @@ def repair_demo_roles(path: Path):
                 print(f"Restored demo role: {username} -> {expected}", flush=True)
 
 
+def private_credentials():
+    return {
+        name: "sntl_" + secrets.token_urlsafe(24)
+        for name in ["demo-admin", *(entry[0] for entry in ACCOUNTS)]
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--directory", type=Path, required=True, help="New, unused demo directory")
@@ -340,7 +353,15 @@ def main():
     parser.add_argument("--codespaces", action="store_true", help="Private Codespaces demo")
     parser.add_argument("--resume", action="store_true", help="Reopen an existing isolated demo")
     parser.add_argument("--clean", action="store_true", help="Start without synthetic call history")
+    parser.add_argument("--protected", action="store_true", help="Private local review mode")
     args = parser.parse_args()
+    if args.protected:
+        if args.codespaces or (not args.resume and not sys.stdout.isatty()):
+            parser.error("Protected setup requires a private local terminal.")
+        args.clean = not args.resume
+        os.environ["MCP_SENTINEL_AUTO_CONTAIN"] = "1"
+        os.environ["MCP_SENTINEL_DIRECT_REVIEW"] = "1"
+    marker_format = "sentinel-protected-v1" if args.protected else "sentinel-demo-v1"
     if args.clean and args.resume:
         parser.error("Clean mode requires a new directory; resume preserves existing history")
     if not 1024 <= args.port <= 65535:
@@ -352,7 +373,7 @@ def main():
         directory = args.directory.resolve(strict=True)
         marker = directory / ".sentinel-demo.json"
         if not marker.is_file() or json.loads(marker.read_text(encoding="utf-8")) != {
-            "format": "sentinel-demo-v1"
+            "format": marker_format
         }:
             parser.error("Resume requires a previously initialized isolated demo directory")
         path = (directory / "sentinel-demo.sqlite3").resolve(strict=True)
@@ -360,22 +381,36 @@ def main():
         if path.parent != directory or profiles.parent != directory:
             parser.error("Invalid demo path")
         verify_engine(OpaEngine(), trusted_source())
-        repair_demo_roles(path)
+        if args.protected:
+            check_profiles(profiles, ROOT)
+            initialize(path)
+            restart_private_lab(path)
+        else:
+            repair_demo_roles(path)
         print("Resuming existing demo; use the password from its initial setup.", flush=True)
     else:
-        password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
+        passwords = private_credentials() if args.protected else None
+        if passwords:
+            password = passwords["demo-admin"]
+        else:
+            password = os.environ.get("MCP_SENTINEL_DEMO_PASSWORD") or secrets.token_urlsafe(18)
         if not 12 <= len(password) <= 128:
             parser.error("Demo password must contain 12 to 128 characters")
         path, profiles, credential, names = asyncio.run(
-            prepare(args.directory, password, clean=args.clean)
+            prepare(args.directory, password, clean=args.clean, passwords=passwords)
         )
         app = create_app(path, origin, profiles, demo_mode=True, codespace_demo=args.codespaces)
         if not args.clean:
             exercise_gateway(app, origin, credential, names)
-        print("Demo password:", password, flush=True)
+        if passwords:
+            print("Private demo credentials (shown once). Store separately and clear the terminal.")
+            for name, secret in passwords.items():
+                print(name, secret, flush=True)
+        else:
+            print("Demo password:", password, flush=True)
         # Mark initialization complete; standard mode also runs gateway smoke calls.
         (path.parent / ".sentinel-demo.json").write_text(
-            json.dumps({"format": "sentinel-demo-v1"}), encoding="utf-8"
+            json.dumps({"format": marker_format}), encoding="utf-8"
         )
     if args.clean:
         tool_root = path.parent / "independent"
@@ -390,6 +425,8 @@ def main():
     print("Isolated demo: check the database for actual and fixture history.", flush=True)
     if args.clean:
         print("Clean mode: no seeded call history or startup tool calls.", flush=True)
+    if args.protected:
+        print("Protected mode: containment ON, direct MCP human review ON.", flush=True)
     print("URL:", origin + "/ui/", flush=True)
     print("Database:", path, flush=True)
     print("Users:", "demo-admin, " + ", ".join(row[0] for row in ACCOUNTS), flush=True)

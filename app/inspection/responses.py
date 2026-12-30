@@ -5,6 +5,7 @@ import re
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
 
+from ai_agent.dlp import DLPError, inspect_value
 from app.authentication.errors import AuthError
 from app.discovery.definitions import canonical_json, indicators, walk
 from app.validators.arguments import UNSUPPORTED
@@ -84,6 +85,12 @@ def inspect_response(raw, schema, max_bytes, credential):
             result["content"] = [{"type": "text", "text": canonical_json(structured)}]
         if len(canonical_json(result).encode("utf-8")) > max_bytes:
             raise AuthError(422, "RESPONSE_TOO_LARGE")
+        try:
+            inspect_value(result, output=True)
+        except DLPError as error:
+            if error.reason == "UNTRUSTED_INSTRUCTION":
+                raise AuthError(422, "RESPONSE_SUSPICIOUS_CONTENT") from None
+            raise AuthError(422, "RESPONSE_SENSITIVE_DATA") from None
         return result
     except ValidationError as error:
         raise AuthError(422, "RESPONSE_SCHEMA_INVALID") from error

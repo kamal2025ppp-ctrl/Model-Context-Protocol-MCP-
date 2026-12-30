@@ -36,6 +36,7 @@ class TestDLP(unittest.TestCase):
             "GB82 WEST 1234 5698 7654 32",
             "4111 1111 1111 1111",
             "A" * 43,
+            "sntl_" + "a" * 24,
             {"password": "synthetic-test"},
             '{"refresh_token":"synthetic-value"}',
         )
@@ -101,6 +102,17 @@ class TestDLP(unittest.TestCase):
         self.assertFalse(matches_demo_request("Update F001 to Demo update", write, args))
         self.assertFalse(matches_demo_request("Update F002 to different", write, args))
         self.assertFalse(matches_demo_request("Read F002", read, {"record_id": "F001"}))
+
+    def test_only_exact_supported_operations(self):
+        check = matches_demo_request
+        self.assertFalse(check("Hello", "lab.get_status", {"resource": "LAB"}))
+        self.assertFalse(check("Read F001", "lab.delete_record", {"record_id": "F001"}))
+        self.assertFalse(check("Read F001", "lab.search_records", {"workspace_id": "LAB001"}))
+        self.assertFalse(check("حالة المختبر", "lab.get_status", {"resource": "OTHER"}))
+        self.assertTrue(check("حالة المختبر", "lab.get_status", {"resource": "LAB"}))
+        args = {"record_id": "T001", "value": "Test"}
+        self.assertTrue(check("أنشئ السجل T001 بقيمة Test", "lab.create_record", args))
+        self.assertFalse(check("أنشئ السجل T001 بقيمة Test", "lab.update_record", args))
 
     def test_scan_limits_fail_closed(self):
         with self.assertRaises(DLPError) as error:
