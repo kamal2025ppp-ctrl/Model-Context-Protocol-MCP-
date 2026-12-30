@@ -140,6 +140,13 @@ Object.assign(words,{
  TOOL_CALL:['استدعاء أداة','Tool call'],CALL_RECEIVED:['استلام استدعاء','Call received'],CALL_DECISION:['قرار الاستدعاء','Call decision'],
  POLICY_CREATED:['إنشاء سياسة','Policy created'],POLICY_UPDATED:['تحديث سياسة','Policy updated'],POLICY_ACTIVATED:['تفعيل سياسة','Policy activated'],POLICY_RETIRED:['أرشفة سياسة','Policy retired'],
  EVENT_ACKNOWLEDGED:['مراجعة تنبيه','Alert reviewed'],EVENT_CLOSED:['إغلاق تنبيه','Alert closed'],
+ AUTO_AGENT_CONTAINED:['عزل الوكيل تلقائيًا','Agent automatically contained'],
+ AGENT_HOLD_RELEASED:['رفع عزل الوكيل','Agent hold released'],
+ PROTECTED_RESTART:['إعادة تشغيل محمية وإبطال الجلسات','Protected restart and session revocation'],
+ RESPONSE_RULE_UPDATED:['تحديث قاعدة الاستجابة','Response rule updated'],
+ RISK_REVIEW:['مراجعة بسبب درجة المخاطر','Risk review'],
+ DIRECT_REVIEW:['مراجعة طلب عميل مباشر','Direct client review'],
+ AGENT_CONTAINED:['الوكيل معزول. راجع لوحة الاستجابة للتهديدات.','Agent held. Open Threat response.'],
  AGENT_CREATED:['إنشاء عميل','Agent created'],AGENT_UPDATED:['تحديث عميل','Agent updated'],AGENT_STATUS_CHANGED:['تغيير حالة عميل','Agent status changed']
 })
 const referenceTypes={user:['مستخدم','User'],admin_session:['جلسة','Session'],agent:['عميل','Agent'],server:['خادم','Server'],tool:['أداة','Tool'],definition:['تعريف','Definition'],policy:['سياسة','Policy'],event:['تنبيه','Alert'],call:['استدعاء','Call'],approval:['موافقة','Approval']}

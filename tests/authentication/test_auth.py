@@ -49,6 +49,9 @@ def test_login_and_cookie_storage(client, auth_db):
     assert response.status_code == 200
     assert response.json()["user"]["role"] == "SYSTEM_ADMIN"
     assert response.headers["cache-control"] == "no-store"
+    assert response.headers["x-frame-options"] == "SAMEORIGIN"
+    assert "frame-ancestors 'self'" in response.headers["content-security-policy"]
+    assert response.headers["referrer-policy"] == "same-origin"
     cookies = response.headers.get_list("set-cookie")
     session_cookie = next(value for value in cookies if value.startswith("sentinel_session="))
     csrf_cookie = next(value for value in cookies if value.startswith("sentinel_csrf="))

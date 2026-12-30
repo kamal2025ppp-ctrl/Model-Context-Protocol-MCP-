@@ -86,3 +86,89 @@ def test_private_account_bootstrap(tmp_path):
         for name, encoded in accounts:
             assert verify_password(passwords[name], encoded)
         assert db.execute("SELECT count(*) FROM tool_calls").fetchone()[0] == 0
+
+
+def test_private_restart_checks_profiles_and_revokes_access(auth_path, auth_db, tmp_path):
+    import sys
+
+    import pytest
+
+    from app.config.protected_demo import check_profiles, restart_private_lab
+    from app.services import agents
+
+    root = Path(__file__).resolve().parents[2]
+    local = tmp_path / "independent"
+    shutil.copytree(root / "mcp_servers" / "independent", local)
+    profile = tmp_path / "profiles.json"
+    main = root / "mcp_servers" / "demo_server.py"
+    names = {"demo_lab": main, "demo_archive": main, "independent_tools": local / "server.py"}
+    catalog = {k: {"executable": sys.executable, "script": str(v)} for k, v in names.items()}
+    profile.write_text(json.dumps(catalog), encoding="utf-8")
+    check_profiles(profile, root)
+    (local / "tool_server" / "store.py").write_text("# changed", encoding="utf-8")
+    with pytest.raises(ValueError, match="sources changed"):
+        check_profiles(profile, root)
+    owner = auth_db.execute("SELECT id FROM users WHERE username='admin'").fetchone()[0]
+    agent = agents.create_agent(auth_db, owner, "Restart test", owner)["id"]
+    agents.issue(auth_db, owner, agent)
+    assert agents.get_agent(auth_db, agent)["credential_valid"]
+    restart_private_lab(auth_path)
+    assert not agents.get_agent(auth_db, agent)["credential_valid"]
+
+
+def test_protected_launch_and_resume(tmp_path, monkeypatch):
+    import io
+    import sys
+
+    import pytest
+    from fastapi.testclient import TestClient
+
+    from app import demo
+    from app.policy_engine.opa import OpaEngine
+
+    if OpaEngine().executable is None:
+        pytest.skip("OPA is required for local startup")
+
+    class Terminal(io.StringIO):
+        def isatty(self):
+            return True
+
+    root = tmp_path / "local"
+    shutil.copytree(demo.ROOT / "mcp_servers", root / "mcp_servers")
+    dist = root / "frontend" / "dist"
+    dist.mkdir(parents=True)
+    (dist / "index.html").write_text("test", encoding="utf-8")
+    directory = root / "private"
+    passwords = demo.private_credentials()
+    monkeypatch.setattr(demo, "ROOT", root)
+    monkeypatch.setattr(demo, "private_credentials", lambda: passwords)
+    monkeypatch.setattr(sys, "stdout", Terminal())
+    monkeypatch.setenv("MCP_SENTINEL_AUTO_CONTAIN", "0")
+    monkeypatch.setenv("MCP_SENTINEL_DIRECT_REVIEW", "0")
+    argv = ["demo", "--directory", str(directory), "--protected"]
+    monkeypatch.setattr(sys, "argv", argv)
+    origin = "http://127.0.0.1:8000"
+    calls = []
+
+    def serve(app, **options):
+        assert options["host"] == "127.0.0.1"
+        with TestClient(app, base_url=origin) as client:
+            response = client.post(
+                "/api/v1/auth/login",
+                headers={"Origin": origin},
+                json={"username": "demo-admin", "password": passwords["demo-admin"]},
+            )
+            assert response.status_code == 200
+            status = client.get("/api/v1/threat-response").json()
+            assert status["direct_review"] and status["enabled"]
+            assert len(client.get("/api/v1/chat/agents").json()["items"]) == 3
+            calls.append(True)
+
+    monkeypatch.setattr(demo.uvicorn, "run", serve)
+    demo.main()
+    monkeypatch.setattr(sys, "argv", [*argv, "--resume"])
+    demo.main()
+    assert len(calls) == 2
+    monkeypatch.setattr(sys, "argv", [*argv[:-1], "--resume"])
+    with pytest.raises(SystemExit):
+        demo.main()

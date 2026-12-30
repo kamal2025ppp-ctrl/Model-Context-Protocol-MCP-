@@ -6,8 +6,8 @@
 
 ```bash
 git fetch origin
-git switch feature/phase-3-chat
-git pull --ff-only origin feature/phase-3-chat
+git switch feature/automated-threat-response
+git pull --ff-only origin feature/automated-threat-response
 bash .devcontainer/setup.sh
 bash .devcontainer/restart.sh
 ```
@@ -28,7 +28,7 @@ bash .devcontainer/restart.sh
 
 ## حدود التجربة
 
-- مُحلل أوامر محدود داخل المتصفح يستخدم مسار `/mcp` على نفس الخادم. لا يتصل بخادم الأدوات أو بمزود نموذج مباشرة. تشغيل وكيل Python مع نموذج حقيقي من الواجهة مؤجل.
+- مُحلل أوامر محدود داخل المتصفح يستخدم مسار `/mcp` على نفس الخادم. لا يتصل بخادم الأدوات أو بمزود نموذج مباشرة. تدعم الدردشة المدمجة في لوحة التحكم نموذج Qwen3 المحلي عند تفعيله. راجع [التشغيل المحمي على ويندوز](windows-ar.md).
 - الجلسة في ذاكرة الصفحة. تحديثها يمسح المحادثات وإمكانية الاستئناف منها. حذف المحادثة لا يلغي الطلب لدى البوابة ولا يحذف سجلات التدقيق.
 - تجنب إرسال أسرار أو بيانات حقيقية. استخدم أدوات بيئة العرض فقط.
 - يشغل اختبار `frontend/tests/chat.spec.js` سيناريو العرض بحسابات مستقلة في قاعدة الاختبار. شغّله ضمن Frontend CI مع خادم العرض المعزول وOPA.

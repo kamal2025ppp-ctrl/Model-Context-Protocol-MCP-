@@ -63,12 +63,13 @@ if ($Protected) { $LaunchArgs += "--protected" }
 if ($Clean) { $LaunchArgs += "--clean" }
 $PreviousMode = $env:MCP_SENTINEL_OLLAMA
 try {
-    if ($Protected) { $env:MCP_SENTINEL_OPA_EXECUTABLE = $VerifiedOpa }
+    if ($Protected) {
+        $env:MCP_SENTINEL_OPA_EXECUTABLE = $VerifiedOpa
+        $env:MCP_SENTINEL_OLLAMA = "0"
+    }
     if ($Ollama) {
-        $Models = Invoke-RestMethod -Uri 'http://127.0.0.1:11434/api/tags' -TimeoutSec 8 -MaximumRedirection 0
-        if ($Models.models.name -notcontains 'qwen3:4b-instruct') {
-            throw "Run ollama pull qwen3:4b-instruct first."
-        }
+        & $Python -m ai_agent.ollama_ready
+        if ($LASTEXITCODE -ne 0) { throw "Start local Ollama and verify qwen3:4b-instruct." }
         $env:MCP_SENTINEL_OLLAMA = "1"
         if ($CheckModel) {
             & $Python -m ai_agent.ollama_smoke

@@ -97,3 +97,22 @@ class TestOllama(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(AgentError):
             await planner.propose("read", TOOLS)
         self.assertEqual(len(requests), 1)
+
+
+def test_local_startup_requires_exact_tag_and_no_redirects():
+    from ai_agent.ollama_ready import installed
+
+    calls = []
+
+    def handler(request):
+        calls.append(str(request.url))
+        if len(calls) == 1:
+            return httpx.Response(302, headers={"Location": "https://example.test"})
+        name = "qwen3:4b" if len(calls) == 2 else MODEL
+        return httpx.Response(200, json={"models": [{"name": name}]})
+
+    transport = httpx.MockTransport(handler)
+    assert not installed(transport=transport)
+    assert not installed(transport=transport)
+    assert installed(transport=transport)
+    assert calls == ["http://127.0.0.1:11434/api/tags"] * 3

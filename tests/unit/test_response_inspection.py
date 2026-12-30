@@ -61,3 +61,10 @@ def test_sensitive_structured_field():
     raw = {"content": [], "structuredContent": {"api_key": "example"}}
     with pytest.raises(AuthError, match="RESPONSE_SENSITIVE_DATA"):
         inspect_response(raw, None, 262144, "")
+
+
+@pytest.mark.parametrize("value", ["sntl_" + "x" * 32, "الباسورد: test", "lab@example.test"])
+def test_protected_values_never_released(value):
+    raw = {"content": [], "structuredContent": {"result": value}}
+    with pytest.raises(AuthError, match="RESPONSE_SENSITIVE_DATA"):
+        inspect_response(raw, SCHEMA, 262144, "")

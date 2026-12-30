@@ -2,6 +2,16 @@
 
 [دليل التشغيل المحلي على Windows](docs/windows-ar.md)
 
+[Protected launch and threat response](docs/threat-response.md) · [Local Ollama](docs/local-ollama.md)
+
+For a private Windows x64 lab, extract the **sentinel-live-demo** artifact and run the following from its root with Python 3.12 and local Ollama installed.
+
+```powershell
+.\scripts\start-demo.ps1 -Protected -Ollama -CheckModel
+```
+
+Keep the five generated credentials private. Use `-Protected -Resume -Ollama` on subsequent launches. The first launch uses a new isolated directory. Use only synthetic data.
+
 Local graduation-project prototype: zero-trust gateway for MCP tools.
 
 **Milestone: database, administrative authentication, fixed RBAC, MCP registry, tool discovery, gateway preflight, OPA policy decisions, human approvals, inspected tool execution, security observability, analytics APIs, maintenance and backend validation.** The real Vue dashboard, independent official SDK client and bundled independent stdio tool server are implemented and covered by loopback integration tests. Do not use this prototype as a production security product.

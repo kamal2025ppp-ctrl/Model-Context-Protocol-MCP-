@@ -18,6 +18,7 @@ from app.authentication.bootstrap import bootstrap_admin
 from app.authentication.passwords import hash_password
 from app.authentication.tokens import timestamp
 from app.config.codespaces import codespace_origin
+from app.config.protected_demo import check_profiles, restart_private_lab
 from app.config.server_profiles import load_profiles
 from app.database.initializer import initialize
 from app.database.manager import Database
@@ -381,7 +382,9 @@ def main():
             parser.error("Invalid demo path")
         verify_engine(OpaEngine(), trusted_source())
         if args.protected:
+            check_profiles(profiles, ROOT)
             initialize(path)
+            restart_private_lab(path)
         else:
             repair_demo_roles(path)
         print("Resuming existing demo; use the password from its initial setup.", flush=True)
